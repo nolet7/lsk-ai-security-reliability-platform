@@ -33,7 +33,7 @@ services:
     volumes: ["../../.stack/compose/redis.conf:/etc/redis/redis.conf:ro"]
     networks: [platform]
   keycloak:
-    image: quay.io/keycloak/keycloak:26.4.0
+    image: quay.io/keycloak/keycloak:26.8.3
     command: [start-dev, --import-realm, --http-port=8180, --hostname=http://127.0.0.1:8180, --hostname-backchannel-dynamic=true, --health-enabled=true]
     env_file: [../../.stack/compose/keycloak.env]
     volumes: ["../keycloak/lsk-realm.json:/opt/keycloak/data/import/lsk-realm.json:ro"]
@@ -88,34 +88,34 @@ services:
     networks: [platform, edge]
 
   loki:
-    image: grafana/loki:3.5.5
+    image: grafana/loki:3.7.10
     command: ["-config.file=/etc/loki/config.yaml"]
     volumes: ["../../.stack/compose/loki.yaml:/etc/loki/config.yaml:ro"]
     networks: [platform]
   tempo:
-    image: grafana/tempo:2.8.2
+    image: grafana/tempo:2.10.11
     command: ["-config.file=/etc/tempo.yaml"]
     volumes: ["../../.stack/compose/tempo.yaml:/etc/tempo.yaml:ro"]
     networks: [platform]
   otelcol:
-    image: otel/opentelemetry-collector-contrib:0.136.0
+    image: otel/opentelemetry-collector-contrib:0.166.0
     command: ["--config=/etc/otel/collector.yaml"]
     environment: {OTEL_LISTEN: "0.0.0.0:4318", TEMPO_OTLP: "http://tempo:4328", LOKI_OTLP: "http://loki:3100/otlp"}
     volumes: ["../../observability/otel/collector.yaml:/etc/otel/collector.yaml:ro"]
     networks: [platform]
   alertmanager:
-    image: prom/alertmanager:v0.28.1
+    image: prom/alertmanager:v0.35.0
     command: ["--config.file=/etc/alertmanager/alertmanager.yaml", "--storage.path=/alertmanager"]
     volumes: ["../../.stack/compose/alertmanager:/etc/alertmanager:ro"]
     networks: [platform]
   prometheus:
-    image: prom/prometheus:v3.5.0
+    image: prom/prometheus:v3.16.0
     command: ["--config.file=/etc/prometheus/prometheus.yaml"]
     volumes: ["../../.stack/compose/prometheus:/etc/prometheus:ro"]
     ports: ["127.0.0.1:9090:9090"]
     networks: [platform, edge]
   grafana:
-    image: grafana/grafana:12.2.0
+    image: grafana/grafana:13.3.3
     env_file: [../../.stack/compose/grafana.env]
     volumes:
       - ../../observability/grafana/provisioning:/etc/grafana/provisioning:ro

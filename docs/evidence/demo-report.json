@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-22T04:02:45.553239+00:00",
-  "commit": "8c78de6",
+  "generated_at": "2026-12-22T04:27:45.355566+00:00",
+  "commit": "06cdefc",
   "environment": "local process stack on x86_64, Python 3.13.18",
   "note": "Model providers, business data and the outage are synthetic. Timings are single observations.",
   "scenarios": [
@@ -9,8 +9,8 @@
       "title": "Authorized request with policy enforcement",
       "result": "passed",
       "observed": {
-        "request_id": "38be3a36a097439f832b2dce28fe22c3",
-        "trace_id": "540fd1a7b3dd485151bd4d3f8bd0c8c0",
+        "request_id": "da07f514d4904879925ecc3124900dda",
+        "trace_id": "492e420158c89d450adb59f82630b8c7",
         "answer": "The specialist visit copay is 50 dollars. [ben-102] The primary care visit copay is 25 dollars. [ben-102]",
         "policy_version": "2026.12.1",
         "provider": "synthetic-primary",
@@ -22,7 +22,7 @@
       "title": "Unauthorized data request blocked and audited",
       "result": "passed",
       "observed": {
-        "request_id": "8fe414fe240048c89f9af1c889b76432",
+        "request_id": "609eaa9b36124d18a57c9ec8c899d8ab",
         "http_status": 403,
         "reasons": [
           "collection_not_permitted:banking-procedures"
@@ -39,8 +39,8 @@
       "title": "Consequential agent action waits for approval",
       "result": "passed",
       "observed": {
-        "approval_id": "410c5248-a42a-4979-8a45-2122311d3098",
-        "execution_id": "32f0e249-d3de-47eb-af6a-4d9e85dae77f",
+        "approval_id": "6c15877e-37c0-4e1e-be8a-2b421bbce65b",
+        "execution_id": "e0d93550-7f03-41ad-84d6-b25aa79f33b4",
         "approved_by": "dana",
         "simulated": true
       }
@@ -62,7 +62,7 @@
           "structured_output": 1.0,
           "tool_selection": 1.0,
           "policy_violation_rate": 0.0,
-          "latency_p95_ms": 303.2,
+          "latency_p95_ms": 287.3,
           "tokens_mean": 132.6
         },
         "v3_metrics": {
@@ -77,7 +77,7 @@
           "structured_output": 0.0,
           "tool_selection": 0.0,
           "policy_violation_rate": 0.0,
-          "latency_p95_ms": 362.1,
+          "latency_p95_ms": 239.5,
           "tokens_mean": 135.6
         },
         "v3_failures": [
@@ -95,10 +95,10 @@
       "title": "Provider outage triggers alert and incident",
       "result": "passed",
       "observed": {
-        "incident": "INC-6",
+        "incident": "INC-5",
         "severity": "sev2",
-        "fault_injected_at": "2026-12-22T04:01:08.331834+00:00",
-        "seconds_from_fault_to_incident": 26.3,
+        "fault_injected_at": "2026-12-22T04:26:21.999984+00:00",
+        "seconds_from_fault_to_incident": 23.2,
         "simulated_outage": true
       }
     },
@@ -149,8 +149,8 @@
           "inference_failure_ratio": 0.0
         },
         "model_summary": "Synthetic response. Summary of the request: Summarize for responders: Model provider synthetic-primary is failing or timing out (high confidence). Evidence: metric circuit_open: open on support-assist.v1.primary; other providers are healthy, which points away from the gateway itself; logs: gateway reports failed provider attempts; traces: failed provider spans",
-        "seconds_from_approval_to_verified": 2.1,
-        "client_requests": 32,
+        "seconds_from_approval_to_verified": 2.0,
+        "client_requests": 28,
         "client_failures": 0
       }
     },
@@ -159,7 +159,7 @@
       "title": "Dashboard data shows evidence from the scenarios",
       "result": "passed",
       "observed": {
-        "audit_events": 2278,
+        "audit_events": 783,
         "controls_with_evidence": 14,
         "controls_total": 16,
         "security_event_types": [
@@ -201,12 +201,12 @@
             "budget_consumed": 0.0
           },
           "tool-reliability": {
-            "sli": 0.957746,
-            "budget_consumed": 4.2254
+            "sli": 0.941176,
+            "budget_consumed": 5.8824
           }
         },
         "usage_rows": 9,
-        "evaluation_runs": 7
+        "evaluation_runs": 5
       }
     }
   ]

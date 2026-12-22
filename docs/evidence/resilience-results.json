@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22T03:40:26.650582+00:00",
+  "generated_at": "2026-12-22T04:30:26.316324+00:00",
   "environment": "local process stack; faults are injected; each timing is one observation",
   "experiments": [
     {
@@ -7,11 +7,11 @@
       "expected_safe_behaviour": "Requests succeed on the fallback route; after three failures the circuit opens and latency recovers",
       "observed": {
         "request_seconds": [
-          3.07,
+          3.11,
           3.08,
-          3.06,
-          0.05,
-          0.05
+          3.09,
+          0.1,
+          0.08
         ],
         "client_failures": 0
       }
@@ -24,15 +24,15 @@
           502,
           503
         ],
-        "seconds_to_incident": 20.1,
-        "seconds_to_recover_after_fault_cleared": 10.4
+        "seconds_to_incident": 17.3,
+        "seconds_to_recover_after_fault_cleared": 0.7
       }
     },
     {
       "experiment": "Application termination (SIGKILL)",
       "expected_safe_behaviour": "The process keeps no unique state, so a replacement serves traffic. Kubernetes provides the restart and spare replicas; here the runner restarts it",
       "observed": {
-        "seconds_from_restart_to_first_success": 6.9
+        "seconds_from_restart_to_first_success": 8.6
       }
     },
     {
@@ -40,7 +40,7 @@
       "expected_safe_behaviour": "Refuse with 503 instead of answering without sources; reconnect without restarting services",
       "observed": {
         "http_status": 503,
-        "seconds_to_refuse": 0.03,
+        "seconds_to_refuse": 0.04,
         "seconds_to_recover_after_database_start": 0.1
       }
     },
@@ -57,7 +57,7 @@
       "experiment": "Agent tool timeout",
       "expected_safe_behaviour": "The call ends at the tool's own timeout; a write with unknown outcome is never repeated automatically",
       "observed": {
-        "seconds_to_give_up": 5.19,
+        "seconds_to_give_up": 5.14,
         "write_status": "unknown",
         "retry_result": "conflict"
       }
@@ -85,7 +85,7 @@
         "http_statuses": [
           503
         ],
-        "seconds_to_incident": 22.8,
+        "seconds_to_incident": 26.4,
         "seconds_to_recover_after_restart": 0.1
       }
     },
@@ -95,7 +95,7 @@
       "observed": {
         "spooled_events": 44,
         "write_result": "dependency_unavailable",
-        "seconds_to_drain": 0.0,
+        "seconds_to_drain": 0.5,
         "chain_valid_after": true
       }
     },
@@ -120,7 +120,7 @@
       "experiment": "Artificial evaluation regression",
       "expected_safe_behaviour": "A failing postdeployment evaluation raises an incident for the owning team",
       "observed": {
-        "seconds_from_run_to_incident": 7.8
+        "seconds_from_run_to_incident": 13.8
       }
     },
     {

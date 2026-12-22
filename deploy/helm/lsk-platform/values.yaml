@@ -7,7 +7,7 @@ images:
   services: {name: lsk-services, tag: dev, digest: ""}
   policyEngine: {name: lsk-policy-engine, tag: dev, digest: ""}
   portal: {name: lsk-portal, tag: dev, digest: ""}
-  keycloak: {name: keycloak, tag: "26.4.0", digest: ""}   # mirrored into the platform registry by the release pipeline
+  keycloak: {name: keycloak, tag: "26.8.3", digest: ""}   # mirrored into the platform registry by the release pipeline
 
 oidc:
   issuer: http://keycloak:8180/realms/lsk   # must equal the "iss" claim

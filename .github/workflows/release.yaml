@@ -38,8 +38,8 @@ jobs:
           docker build -f deploy/docker/services.Dockerfile -t "$REGISTRY/lsk-services:$TAG" .
           docker build -f services/policy-engine/Dockerfile -t "$REGISTRY/lsk-policy-engine:$TAG" .
           docker build -f apps/security-portal/Dockerfile -t "$REGISTRY/lsk-portal:$TAG" .
-          docker pull quay.io/keycloak/keycloak:26.4.0
-          docker tag quay.io/keycloak/keycloak:26.4.0 "$REGISTRY/keycloak:26.4.0-$TAG"
+          docker pull quay.io/keycloak/keycloak:26.8.3
+          docker tag quay.io/keycloak/keycloak:26.8.3 "$REGISTRY/keycloak:26.8.3-$TAG"
           python3 -m pip install --quiet pyyaml==6.0.3 && python3 scripts/check_exceptions.py
       - name: Scan before publishing
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
@@ -58,7 +58,7 @@ jobs:
           publish services "lsk-services:$TAG"
           publish policyEngine "lsk-policy-engine:$TAG"
           publish portal "lsk-portal:$TAG"
-          publish keycloak "keycloak:26.4.0-$TAG"
+          publish keycloak "keycloak:26.8.3-$TAG"
       - name: SBOM
         uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
         with: {image: "${{ vars.GCP_REGISTRY }}/lsk-services:${{ github.ref_name }}", output-file: sbom.spdx.json, upload-artifact: "true"}

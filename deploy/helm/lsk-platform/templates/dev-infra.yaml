@@ -32,7 +32,7 @@ data:
 {{- range $name, $spec := dict
   "postgres" (dict "image" "pgvector/pgvector:pg16" "port" 5432 "uid" 999 "memory" "512Mi")
   "redis" (dict "image" "redis:7.4-alpine" "port" 6379 "uid" 999 "memory" "192Mi")
-  "keycloak" (dict "image" "quay.io/keycloak/keycloak:26.4.0" "port" 8180 "uid" 1000 "memory" "1Gi") }}
+  "keycloak" (dict "image" "quay.io/keycloak/keycloak:26.8.3" "port" 8180 "uid" 1000 "memory" "1Gi") }}
 ---
 apiVersion: v1
 kind: Service

@@ -42,12 +42,13 @@ reset: ## Stop the local processes and delete their data
 status: ## Show local component status
 	$(PY) scripts/stack.py status
 
-generate: ## Regenerate the realm, SLO rules, dashboards, tool digests and chart files
+generate: ## Regenerate the realm, SLO rules, dashboards, tool digests, chart files and reports
 	$(PY) scripts/generate_realm.py
 	$(PY) scripts/generate_slo_rules.py
 	$(PY) scripts/generate_dashboards.py
 	$(PY) scripts/pin_tools.py
 	$(PY) scripts/sync_chart_files.py
+	$(PY) scripts/generate_reports.py
 
 check-generated: ## Fail if a generated file is stale
 	$(PY) scripts/generate_slo_rules.py --check
