@@ -60,7 +60,7 @@ jobs:
           publish portal "lsk-portal:$TAG"
           publish keycloak "keycloak:26.4.0-$TAG"
       - name: SBOM
-        uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with: {image: "${{ vars.GCP_REGISTRY }}/lsk-services:${{ github.ref_name }}", output-file: sbom.spdx.json, upload-artifact: "true"}
       - name: Attest the SBOM
         env: {DIGEST: "${{ steps.digests.outputs.services }}"}

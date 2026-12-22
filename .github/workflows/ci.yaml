@@ -101,7 +101,7 @@ jobs:
         uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
         with: {image-ref: "lsk-portal:dev", severity: "HIGH,CRITICAL", ignore-unfixed: "true", exit-code: "1", trivyignores: .trivyignore}
       - name: SBOM
-        uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with: {image: "lsk-services:dev", output-file: lsk-services.sbom.json, artifact-name: lsk-services.sbom.json}
       - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
         if: success() || failure()
