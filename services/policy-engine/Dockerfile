@@ -1,11 +1,11 @@
 # OPA with the reviewed policies built in. A policy release is a new signed image
 # digest, promoted and rolled back through GitOps like any other component.
-FROM openpolicyagent/opa:1.23.2-static AS build
+FROM openpolicyagent/opa:1.23.3-static AS build
 COPY security/policies /policies
 RUN ["/opa", "test", "-b", "/policies"]
 RUN ["/opa", "build", "-b", "/policies", "--ignore", "tests", "-o", "/tmp/bundle.tar.gz"]
 
-FROM openpolicyagent/opa:1.23.2-static
+FROM openpolicyagent/opa:1.23.3-static
 COPY --from=build /tmp/bundle.tar.gz /bundle.tar.gz
 USER 10001:10001
 EXPOSE 8181

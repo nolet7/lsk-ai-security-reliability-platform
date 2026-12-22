@@ -295,18 +295,24 @@ def test_waiting_investigation_survives_a_restart(lab: Lab) -> None:
             "POST", "incidents", "/v1/alerts", token, json={"version": "4", "alerts": [alert]}
         ).raise_for_status()
 
-        def latest(*statuses: str) -> object:
+        [incident] = lab.p.call(
+            "GET", "incidents", "/v1/incidents?status=active&service=security-gateway", sam
+        ).json()
+
+        def run(status: str) -> object:
+            """This incident's run in the given state; other incidents may be under investigation too."""
             try:
-                newest = lab.p.call("GET", "investigator", "/v1/investigations", sam).json()[0]
+                runs = lab.p.call("GET", "investigator", "/v1/investigations", sam).json()
             except httpx.TransportError:
                 return None  # the service is restarting
-            return newest if newest["status"] in statuses else None
+            matching = (r for r in runs if r["incident_id"] == incident["incident_id"] and r["status"] == status)
+            return next(matching, None)
 
-        waiting = lab.p.until(lambda: latest("awaiting_approval"), 60, "an approval request")
+        waiting = lab.p.until(lambda: run("awaiting_approval"), 60, "an approval request")
         lab.stack("restart", "incident-investigator")
         decision = f"/v1/approvals/{waiting['approval_id']}/decision"
         lab.p.call("POST", "approval", decision, sam, json={"decision": "reject"}).raise_for_status()
-        final = lab.p.until(lambda: latest("rejected"), 40, "the run to resume")
+        final = lab.p.until(lambda: run("rejected"), 40, "the run to resume")
     finally:
         lab.p.fault("synthetic-primary", "none")
     assert final["investigation_id"] == waiting["investigation_id"]

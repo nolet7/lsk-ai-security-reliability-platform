@@ -57,6 +57,8 @@ Listed because they are the best argument for the tests that found them.
 | Comparing portal figures with SLOs | Counters born at 1 hid the first failure from `rate()` | Series start at zero |
 | Database interruption experiment | Gateway returned 500, and the agent's checkpoint pool reused dead connections | Infrastructure errors map to 503; connections are checked before use |
 | Evaluation metrics | When retrieval found nothing, the model was not told and answered freely | The gateway states that no source matched |
+| Benchmark repeated on fresh data | Without table statistics the planner compared every chunk with every document: 3.6 s against 10 ms at 3,000 chunks | Nested loops are disabled for that query |
+| Image scans in CI | OPA and the identity and telemetry components were a year old, OPA with known vulnerabilities; `pip` in the base image carried vulnerable libraries | Components upgraded; `pip` removed from the runtime image |
 | First CI run | `make setup` missed runtime dependencies on a clean machine | Both lock files are installed |
 
 ## Credentials, hardware and cost

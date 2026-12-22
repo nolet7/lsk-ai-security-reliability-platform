@@ -347,3 +347,45 @@ test_missing_context_denies_promotion if {
 		not d.allow
 	}
 }
+
+# ---- rules that the cases above reach only through the rule index
+test_model_denies_registered_model_outside_the_application if {
+	d := model.decision with input as object.union(request, {"model": "ops-summarizer"})
+	"model_not_allowed_for_application" in d.reasons
+	not d.allow
+}
+
+test_model_denies_classification_above_tenant_ceiling if {
+	d := model.decision with input as object.union(request, {"classification": "confidential"})
+		with data.lsk.tenants["acme-health"].max_classification as "internal"
+	"classification_exceeds_tenant" in d.reasons
+	not d.allow
+}
+
+test_model_allows_evaluator_to_use_a_candidate if {
+	evaluator := {"id": "eval", "tenant": "eval-lab", "application": "evaluation-service", "roles": ["evaluator"], "kind": "service"}
+	d := model.decision with input as object.union(request, {"stage": "candidate", "subject": evaluator})
+	d.allow
+}
+
+test_document_denies_mislabelled_collection if {
+	d := document.decision with input as document_request
+		with data.lsk.collections["benefits-policies"].max_classification as "secret"
+	"classification_invalid" in d.reasons
+	not d.allow
+}
+
+test_promotion_denies_unknown_model if {
+	d := promotion.decision with input as object.union(promotion_request, {"model": "mystery", "run": {"model": "mystery"}})
+	"model_not_approved" in d.reasons
+	not d.allow
+}
+
+# If somebody clears an external provider for confidential data, redaction must stay on.
+test_sensitive_data_is_redacted_whenever_an_external_provider_is_eligible if {
+	d := model.decision with input as object.union(research, {"classification": "confidential"})
+		with data.lsk.providers["vertex-ai"].max_classification as "restricted"
+		with data.lsk.models["gemini-general"].max_classification as "restricted"
+	d.allow
+	d.obligations.pii_action == "redact"
+}

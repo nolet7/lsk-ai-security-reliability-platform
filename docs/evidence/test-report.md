@@ -8,7 +8,7 @@ Runs of 21 and 22 December 2026 (UTC), on the final component versions. Two envi
 | Suite | Command | Result | Local | CI |
 | --- | --- | --- | --- | --- |
 | Formatting, lint, types, generated files | `make lint` | passed, mypy strict on 53 files | yes | yes |
-| Policy tests | `make test-policies` | 43 passed, 100% rule coverage | yes | yes |
+| Policy tests | `make test-policies` | 49 passed, 100% rule coverage | yes | yes |
 | Alert and burn-rate rule tests | `make test-policies` | 4 cases passed | yes | yes |
 | Unit tests | `make test` | 84 passed | yes | yes |
 | Portal component tests | `make test` | 6 passed | yes | yes |

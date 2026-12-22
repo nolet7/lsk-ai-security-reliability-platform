@@ -1,23 +1,23 @@
 {
-  "generated_at": "2026-12-22T03:55:53.382475+00:00",
+  "generated_at": "2026-12-22T04:40:35.766125+00:00",
   "machine": "2 CPU x86_64, whole stack and load generator on one host",
   "note": "Mock providers answer immediately, so gateway figures are platform overhead, not model latency.",
   "retrieval": [
     {
       "chunks_in_tenant": 500,
       "samples": 200,
-      "p50_ms": 3.6,
-      "p95_ms": 5.4,
-      "p99_ms": 7.4,
-      "mean_ms": 3.9
+      "p50_ms": 3.1,
+      "p95_ms": 5.2,
+      "p99_ms": 8.0,
+      "mean_ms": 3.4
     },
     {
       "chunks_in_tenant": 5000,
       "samples": 200,
-      "p50_ms": 29.6,
-      "p95_ms": 36.5,
-      "p99_ms": 45.1,
-      "mean_ms": 28.3
+      "p50_ms": 13.1,
+      "p95_ms": 15.4,
+      "p99_ms": 18.1,
+      "mean_ms": 13.4
     }
   ],
   "gateway": [
@@ -25,20 +25,20 @@
       "concurrency": 1,
       "with_retrieval": false,
       "samples": 120,
-      "p50_ms": 72.7,
-      "p95_ms": 119.3,
-      "p99_ms": 150.8,
-      "mean_ms": 80.7,
-      "requests_per_second": 12.4,
+      "p50_ms": 69.2,
+      "p95_ms": 101.7,
+      "p99_ms": 127.9,
+      "mean_ms": 68.0,
+      "requests_per_second": 14.7,
       "not_ok": 0
     },
     {
       "concurrency": 1,
       "with_retrieval": true,
       "samples": 120,
-      "p50_ms": 105.6,
-      "p95_ms": 149.0,
-      "p99_ms": 192.0,
+      "p50_ms": 103.3,
+      "p95_ms": 159.2,
+      "p99_ms": 247.7,
       "mean_ms": 108.3,
       "requests_per_second": 9.2,
       "not_ok": 0
@@ -47,11 +47,11 @@
       "concurrency": 8,
       "with_retrieval": true,
       "samples": 200,
-      "p50_ms": 568.8,
-      "p95_ms": 712.4,
-      "p99_ms": 747.7,
-      "mean_ms": 575.2,
-      "requests_per_second": 13.8,
+      "p50_ms": 455.1,
+      "p95_ms": 690.7,
+      "p99_ms": 752.4,
+      "mean_ms": 469.5,
+      "requests_per_second": 16.9,
       "not_ok": 0
     }
   ]

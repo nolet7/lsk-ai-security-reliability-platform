@@ -224,6 +224,9 @@ class DocumentStore:
             span.set_attribute("lsk.top_k", top_k)
             try:
                 async with tenant_transaction(self._pool, tenant) as connection:
+                    # Right after a bulk load the planner has no statistics, expects one row and picks a nested loop
+                    # that compares every chunk with every document (measured: 3.6 s against 10 ms at 3,000 chunks).
+                    await connection.execute("SET LOCAL enable_nestloop = off")
                     records = await connection.fetch(
                         "SELECT c.document_id, d.title, c.collection, d.classification, c.body, c.tenant,"
                         " 1 - (c.embedding <=> $1::vector) AS score"
