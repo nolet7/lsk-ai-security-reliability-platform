@@ -31,6 +31,14 @@ def test_answers_with_citations_and_labels_synthetic_output(platform: Platform) 
     assert response.headers["x-request-id"] == body["lsk"]["request_id"]
 
 
+def test_no_matching_documents_yields_a_refusal_not_a_guess(platform: Platform) -> None:
+    response = platform.chat(
+        platform.user("alice", "claims-assistant"), "What is the orbital period of Jupiter?", lsk=BENEFITS
+    )
+    assert response.json()["lsk"]["citations"]["retrieved"] == []
+    assert "do not contain the answer" in response.json()["choices"][0]["message"]["content"]
+
+
 @pytest.mark.parametrize("header", [{}, {"Authorization": "Bearer nope"}, {"Authorization": "Bearer " + "x" * 40}])
 def test_authentication_is_required(platform: Platform, header: dict[str, str]) -> None:
     assert platform.chat(header, "hi").status_code == 401

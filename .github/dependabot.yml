@@ -1,7 +1,53 @@
+# One grouped pull request per ecosystem and week. New releases wait seven days, because recent
+# supply-chain attacks were usually found and withdrawn within hours.
+# Python is absent on purpose: requirements are resolved together with "make lock", and pip-audit
+# in CI reports vulnerable versions. Independent bumps would break the hash-pinned resolution.
 version: 2
 updates:
-  - {package-ecosystem: github-actions, directory: /, schedule: {interval: weekly}, cooldown: {default-days: 7}}
-  - {package-ecosystem: npm, directory: /apps/security-portal, schedule: {interval: weekly}, cooldown: {default-days: 7}}
-  - {package-ecosystem: pip, directory: /requirements, schedule: {interval: weekly}, cooldown: {default-days: 7}}
-  - {package-ecosystem: docker, directories: [/deploy/docker, /services/policy-engine, /apps/security-portal], schedule: {interval: weekly}, cooldown: {default-days: 7}}
-  - {package-ecosystem: terraform, directory: /infra/terraform, schedule: {interval: weekly}, cooldown: {default-days: 7}}
+- package-ecosystem: github-actions
+  directory: /
+  schedule:
+    interval: weekly
+  cooldown:
+    default-days: 7
+  open-pull-requests-limit: 1
+  groups:
+    all:
+      patterns:
+      - '*'
+- package-ecosystem: npm
+  directory: /apps/security-portal
+  schedule:
+    interval: weekly
+  cooldown:
+    default-days: 7
+  open-pull-requests-limit: 1
+  groups:
+    all:
+      patterns:
+      - '*'
+- package-ecosystem: docker
+  directories:
+  - /deploy/docker
+  - /services/policy-engine
+  - /apps/security-portal
+  schedule:
+    interval: weekly
+  cooldown:
+    default-days: 7
+  open-pull-requests-limit: 1
+  groups:
+    all:
+      patterns:
+      - '*'
+- package-ecosystem: terraform
+  directory: /infra/terraform
+  schedule:
+    interval: weekly
+  cooldown:
+    default-days: 7
+  open-pull-requests-limit: 1
+  groups:
+    all:
+      patterns:
+      - '*'

@@ -16,7 +16,7 @@ help: ## Show this help
 setup: ## Create the Python environment, install the portal and fetch pinned tools
 	command -v uv >/dev/null || { echo "install uv first: https://docs.astral.sh/uv/"; exit 1; }
 	test -d .venv || uv venv -p 3.13 .venv
-	VIRTUAL_ENV=.venv uv pip install -q --require-hashes -r requirements/dev.txt
+	VIRTUAL_ENV=.venv uv pip install -q --require-hashes -r requirements/base.txt -r requirements/dev.txt
 	VIRTUAL_ENV=.venv uv pip install -q --no-deps -e .
 	cd $(PORTAL) && npm ci --ignore-scripts
 	$(PY) scripts/stack.py fetch

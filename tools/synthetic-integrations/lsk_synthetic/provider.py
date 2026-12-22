@@ -53,6 +53,8 @@ def answer(messages: list[dict[str, Any]], model: str) -> str:
             overlap = len(question & words)
             if len(words) >= 3 and overlap:
                 scored.append((overlap + overlap / len(words), sentence.strip(), document_id))
+    if not _SOURCE.search(context) and "Reference data:" in context:
+        return NO_ANSWER
     if not _SOURCE.search(context):
         return f"Synthetic response. Summary of the request: {' '.join(_user_text(messages).split()[:40])}"
     if not scored or max(scored)[0] < 1.2:
