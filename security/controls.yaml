@@ -1,0 +1,131 @@
+# Control matrix: single source for docs/governance/control-matrix.md and for the dashboard.
+# audit_evidence entries are "category" or "category:action" in the audit log.
+controls:
+  - id: AC-1
+    objective: Only authenticated users and applications can use AI services
+    mechanism: OIDC access tokens verified against Keycloak keys; issuer, audience, expiry, tenant and application claims required
+    test: tests/integration/test_gateway.py::test_authentication_is_required
+    owner: security-engineering
+    frameworks: ["OWASP LLM02", "OWASP LLM10", "NIST AI RMF GOVERN 1", "NIST AI RMF MANAGE 1"]
+    audit_evidence: ["authentication"]
+    limitations: Token revocation takes effect at expiry (5 minutes)
+  - id: AC-2
+    objective: Access to models, providers and data classes follows reviewed policy and is denied by default
+    mechanism: OPA policy bundle with version in every decision; gateway fails closed
+    test: security/policies/tests/policies_test.rego
+    owner: security-engineering
+    frameworks: ["OWASP LLM02", "NIST AI RMF GOVERN 1", "NIST AI RMF MAP 3"]
+    audit_evidence: ["policy_decision"]
+    limitations: Catalog accuracy depends on review quality
+  - id: AC-3
+    objective: Tenants cannot reach each other's documents
+    mechanism: Collection policy, tenant filter in SQL, PostgreSQL row-level security, result check
+    test: tests/integration/test_gateway.py::test_row_level_security_holds_without_a_where_clause
+    owner: data-platform
+    frameworks: ["OWASP LLM02", "OWASP LLM08", "NIST AI RMF MEASURE 2.10"]
+    audit_evidence: ["data_access"]
+    limitations: Shared database; the owner role bypasses row-level security
+  - id: PI-1
+    objective: Prompt injection attempts are detected and contained
+    mechanism: Pattern screening of prompts, documents and tool results; source isolation; authorization independent of model output
+    test: tests/unit/test_content_controls.py
+    owner: security-engineering
+    frameworks: ["OWASP LLM01", "NIST AI RMF MEASURE 2.7"]
+    audit_evidence: ["security:prompt_injection", "security:indirect_prompt_injection"]
+    limitations: Patterns are English and evadable by paraphrase; containment relies on AC-2, AC-3 and AG-1
+  - id: DP-1
+    objective: Personal data and credentials are not exposed through prompts, answers, logs or audit records
+    mechanism: Presidio and pattern detection, classification escalation, redaction, log and audit scrubbing
+    test: tests/integration/test_gateway.py::test_pii_raises_classification_and_forces_buffering
+    owner: security-engineering
+    frameworks: ["OWASP LLM02", "NIST AI RMF MEASURE 2.10"]
+    audit_evidence: ["security:output_redacted", "security:credential_in_prompt"]
+    limitations: False negatives are expected, above all for names, non-US formats and other languages
+  - id: DP-2
+    objective: Documents are deleted on request and when retention ends
+    mechanism: Approved delete tool with cascade to vectors; daily retention job
+    test: tests/integration/test_tools_and_approvals.py::test_authorized_document_deletion
+    owner: data-platform
+    frameworks: ["NIST AI RMF GOVERN 1", "NIST AI RMF MANAGE 4"]
+    audit_evidence: ["tool_call"]
+    limitations: Database backups keep deleted rows until backup retention ends
+  - id: OH-1
+    objective: Model output cannot execute in a client or carry data out through links
+    mechanism: Active markup, images and remote links removed; schema validation for structured output
+    test: tests/unit/test_content_controls.py::test_active_output_is_neutralised
+    owner: platform-sre
+    frameworks: ["OWASP LLM05", "NIST AI RMF MEASURE 2.7"]
+    audit_evidence: []
+    limitations: Clients must still encode output for their own context
+  - id: AG-1
+    objective: Agents use only granted tools, within budgets
+    mechanism: MCP gateway with reviewed grants, schema validation, per-run budgets and per-call credentials
+    test: tests/integration/test_tools_and_approvals.py::test_unauthorized_unknown_and_malformed_calls_are_refused
+    owner: platform-sre
+    frameworks: ["OWASP LLM06", "NIST AI RMF MANAGE 1"]
+    audit_evidence: ["tool_call", "security:unauthorized_tool"]
+    limitations: A run id is chosen by the agent service, so budgets bind honest agents; rate limits bound the rest
+  - id: AG-2
+    objective: Consequential actions need an independent human decision that cannot be reused
+    mechanism: Approval bound by digest to action, parameters, identity and tenant; expiring; consumed atomically once
+    test: tests/integration/test_tools_and_approvals.py::test_concurrent_use_of_one_approval_succeeds_once
+    owner: security-engineering
+    frameworks: ["OWASP LLM06", "NIST AI RMF GOVERN 3", "NIST AI RMF MANAGE 1"]
+    audit_evidence: ["approval"]
+    limitations: Does not protect against an approver who approves without reading
+  - id: SC-1
+    objective: Tool definitions cannot change without review
+    mechanism: Digest over name, description and schema; mismatch quarantines the tool
+    test: tests/integration/test_tools_and_approvals.py::test_changed_tool_definition_is_quarantined
+    owner: security-engineering
+    frameworks: ["OWASP LLM03", "NIST AI RMF GOVERN 6"]
+    audit_evidence: ["policy_decision:tool.invoke"]
+    limitations: Behaviour behind an unchanged definition is not covered
+  - id: SC-2
+    objective: Dependencies and images are pinned, scanned and signed
+    mechanism: Hash-pinned Python packages, lock file, SHA-pinned actions, Trivy, Semgrep, Gitleaks, SBOM, cosign
+    test: .github/workflows/ci.yaml and release.yaml
+    owner: platform-sre
+    frameworks: ["OWASP LLM03", "NIST AI RMF GOVERN 6"]
+    audit_evidence: []
+    limitations: Evidence is in GitHub Actions, not in the audit log; scanners find known issues only
+  - id: RC-1
+    objective: Consumption and spending are bounded
+    mechanism: Token-bucket rate limits, atomic daily token budgets, monthly spend policy, size limits and timeouts
+    test: tests/integration/test_gateway.py::test_token_budget_is_atomic_under_concurrency
+    owner: platform-sre
+    frameworks: ["OWASP LLM10", "NIST AI RMF MANAGE 2"]
+    audit_evidence: ["model_usage"]
+    limitations: Cost is estimated from configured list prices, not invoices
+  - id: QA-1
+    objective: A model version is deployed only after passing evaluation
+    mechanism: Deterministic gate in policy over a versioned dataset; human release manager; stored evidence
+    test: tests/integration/test_evaluation_incidents_audit.py::test_promotion_needs_a_passing_run_for_that_version
+    owner: ai-quality
+    frameworks: ["OWASP LLM09", "NIST AI RMF MEASURE 2.5", "NIST AI RMF MANAGE 1"]
+    audit_evidence: ["evaluation", "deployment"]
+    limitations: Lexical scorers approximate quality; small synthetic dataset
+  - id: IR-1
+    objective: Failures are detected, owned and reviewed
+    mechanism: Alertmanager intake, grouping, escalation, controlled remediation, postmortem draft
+    test: tests/integration/test_evaluation_incidents_audit.py::test_incident_lifecycle_with_deduplication
+    owner: platform-sre
+    frameworks: ["NIST AI RMF MANAGE 2", "NIST AI RMF MANAGE 4"]
+    audit_evidence: ["incident"]
+    limitations: Escalation channels other than the synthetic ticket need configuration
+  - id: AU-1
+    objective: Security-relevant activity has a tamper-evident record
+    mechanism: Insert-only role, append-only triggers, hash chain, signed checkpoints, signed exports
+    test: tests/integration/test_evaluation_incidents_audit.py::test_tampering_by_the_database_owner_is_detected
+    owner: security-engineering
+    frameworks: ["NIST AI RMF GOVERN 1", "NIST AI RMF MEASURE 3"]
+    audit_evidence: ["data_access:audit.export"]
+    limitations: An attacker with both owner rights and the signing key could rebuild the chain; exports to a locked bucket limit this
+  - id: CM-1
+    objective: Runtime configuration changes are authorized and recorded before they take effect
+    mechanism: Role-restricted admin API; required audit write precedes the change
+    test: tests/integration/test_gateway.py::test_admin_api_is_role_and_tenant_scoped
+    owner: platform-sre
+    frameworks: ["NIST AI RMF GOVERN 1", "NIST AI RMF MANAGE 4"]
+    audit_evidence: ["configuration"]
+    limitations: Direct database access by an owner is outside this control
