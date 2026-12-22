@@ -5,7 +5,7 @@ RUN npm ci --ignore-scripts
 COPY apps/security-portal .
 RUN rm public/config.json && npm test && npm run build
 
-FROM nginxinc/nginx-unprivileged:1.29-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 USER root
 RUN apk upgrade --no-cache
 COPY --from=build /app/dist /usr/share/nginx/html
