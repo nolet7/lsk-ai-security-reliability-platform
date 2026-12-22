@@ -1,0 +1,30 @@
+# Project rules. CI also runs the public p/python, p/typescript and p/dockerfile rule sets.
+rules:
+  - id: no-process-or-code-execution
+    languages: [python]
+    severity: ERROR
+    message: Services and agents must not start processes or evaluate code. Remediation goes through predefined MCP tools.
+    paths: {include: [services, agents, tools, packages]}
+    pattern-either:
+      - pattern: subprocess.$F(...)
+      - pattern: os.system(...)
+      - pattern: os.popen(...)
+      - pattern: asyncio.create_subprocess_shell(...)
+      - pattern: asyncio.create_subprocess_exec(...)
+      - pattern: eval(...)
+      - pattern: exec(...)
+  - id: no-disabled-tls-verification
+    languages: [python]
+    severity: ERROR
+    message: TLS verification must stay on.
+    pattern-either: [{pattern: "$F(..., verify=False, ...)"}, {pattern: ssl._create_unverified_context(...)}]
+  - id: no-unverified-jwt
+    languages: [python]
+    severity: ERROR
+    message: Tokens must be verified before their claims are used.
+    pattern: 'jwt.decode(..., options={..., "verify_signature": False, ...}, ...)'
+  - id: no-raw-html-in-portal
+    languages: [typescript]
+    severity: ERROR
+    message: Render text, not HTML.
+    pattern: <$T dangerouslySetInnerHTML={...} />

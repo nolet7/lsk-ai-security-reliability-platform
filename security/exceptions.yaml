@@ -1,0 +1,10 @@
+# Accepted vulnerability findings. CI fails on fixable HIGH and CRITICAL findings that are not listed here,
+# and on any entry that is incomplete, expired or valid for more than 90 days (scripts/check_exceptions.py).
+# - id: CVE-2026-00000
+#   scope: lsk-services image
+#   reason: why the finding cannot be exploited here
+#   compensating_control: what limits the risk meanwhile
+#   approved_by: security-engineering
+#   approved_on: 2026-01-01
+#   expires_on: 2026-03-01
+exceptions: []

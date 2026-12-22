@@ -1,0 +1,7 @@
+version: 2
+updates:
+  - {package-ecosystem: github-actions, directory: /, schedule: {interval: weekly}, cooldown: {default-days: 7}}
+  - {package-ecosystem: npm, directory: /apps/security-portal, schedule: {interval: weekly}, cooldown: {default-days: 7}}
+  - {package-ecosystem: pip, directory: /requirements, schedule: {interval: weekly}, cooldown: {default-days: 7}}
+  - {package-ecosystem: docker, directories: [/deploy/docker, /services/policy-engine, /apps/security-portal], schedule: {interval: weekly}, cooldown: {default-days: 7}}
+  - {package-ecosystem: terraform, directory: /infra/terraform, schedule: {interval: weekly}, cooldown: {default-days: 7}}

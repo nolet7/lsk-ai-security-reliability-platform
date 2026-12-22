@@ -1,0 +1,196 @@
+name: ci
+on:
+  push: {branches: [main]}
+  pull_request:
+  workflow_dispatch:
+permissions: {contents: read}
+concurrency: {group: "ci-${{ github.ref }}", cancel-in-progress: true}
+env: {PYTHONUNBUFFERED: "1"}
+
+jobs:
+  quality:
+    name: Lint, types, unit and policy tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.13"}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: "22"}
+      - {name: Install uv, run: python -m pip install --quiet uv==0.8.22}
+      - {name: Set up, run: make setup}
+      - {name: Lint, run: make lint}
+      - {name: Unit and policy tests, run: make test}
+
+  security:
+    name: Security scans
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false, fetch-depth: 0}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.13"}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: "22"}
+      - run: python -m pip install --quiet uv==0.8.22
+      - run: make setup
+      - {name: "Project rules, dependencies and secret history", run: make security}
+      - name: Public Semgrep rules
+        run: .venv/bin/semgrep scan --metrics=off --disable-version-check --error --severity ERROR --config p/python --config p/typescript --config p/dockerfile --exclude tests --exclude resilience-tests .
+      - name: Infrastructure scan (Terraform, Helm, Dockerfiles)
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with: {scan-type: config, scan-ref: ., severity: "HIGH,CRITICAL", exit-code: "1", skip-dirs: ".venv,.stack,apps/security-portal/node_modules", trivyignores: .trivyignore}
+
+  integration:
+    name: Integration, scenarios and browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.13"}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: {node-version: "22"}
+      - name: PostgreSQL with pgvector, Redis and Java
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-16 postgresql-16-pgvector redis-server openjdk-21-jre-headless
+          sudo systemctl stop postgresql redis-server || true
+      - run: python -m pip install --quiet uv==0.8.22
+      - run: make setup
+      - {name: Start the stack, run: make dev, env: {LSK_ENVIRONMENT: ci}}
+      - {name: Integration tests, run: make test-integration}
+      - name: Portal and browser
+        run: |
+          (cd apps/security-portal && npm run build)
+          (cd apps/security-portal && nohup npm run preview > /tmp/portal.log 2>&1 &)
+          .venv/bin/playwright install --with-deps chromium
+      - {name: Scenarios A to G and browser tests, run: make test-e2e}
+      - {name: Dashboard queries, run: ".venv/bin/python scripts/generate_dashboards.py --verify http://127.0.0.1:9090"}
+      - name: Resilience experiments
+        if: github.event_name != 'pull_request'
+        run: make test-resilience
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: {name: integration-evidence, path: "docs/evidence/*.json", retention-days: 30}
+      - {name: Logs on failure, if: failure(), run: tail -n 40 .stack/logs/*.log}
+
+  images:
+    name: Images and Kubernetes deployment
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.13"}
+      - {name: Free disk space, run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc}
+      - {name: Build, run: make build}
+      - run: python -m pip install --quiet pyyaml==6.0.3 && python scripts/check_exceptions.py
+      - name: Scan the services image
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with: {image-ref: "lsk-services:dev", severity: "HIGH,CRITICAL", ignore-unfixed: "true", exit-code: "1", trivyignores: .trivyignore}
+      - name: Scan the policy engine image
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with: {image-ref: "lsk-policy-engine:dev", severity: "HIGH,CRITICAL", ignore-unfixed: "true", exit-code: "1", trivyignores: .trivyignore}
+      - name: Scan the portal image
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with: {image-ref: "lsk-portal:dev", severity: "HIGH,CRITICAL", ignore-unfixed: "true", exit-code: "1", trivyignores: .trivyignore}
+      - name: SBOM
+        uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        with: {image: "lsk-services:dev", output-file: lsk-services.sbom.json, artifact-name: lsk-services.sbom.json}
+      - uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
+        if: success() || failure()
+        with: {cluster_name: lsk}
+      - name: Deploy with Helm
+        if: success() || failure()
+        run: scripts/kind_deploy.sh
+      - name: Smoke test in the cluster
+        if: success() || failure()
+        run: scripts/kind_smoke.sh
+      - name: Diagnostics
+        if: failure()
+        run: |
+          kubectl -n lsk get pods,jobs -o wide || true
+          kubectl -n lsk get events --sort-by=.lastTimestamp | tail -40 || true
+          for pod in $(kubectl -n lsk get pods -o name); do echo "== $pod"; kubectl -n lsk logs "$pod" --tail=25 --all-containers || true; done
+
+  compose:
+    name: Docker Compose stack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.13"}
+      - {name: Free disk space, run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc}
+      - run: python -m pip install --quiet uv==0.8.22 && uv venv -q .venv && VIRTUAL_ENV=.venv uv pip install -q --require-hashes -r requirements/base.txt && VIRTUAL_ENV=.venv uv pip install -q --no-deps -e .
+      - run: make dev-docker
+      - {name: Scenarios A to G, run: ".venv/bin/python scripts/demo.py", env: {PLATFORM_ENV_FILE: .stack/compose/host-env.json}}
+      - name: Grafana loads every dashboard
+        run: |
+          password=$(sed -n 's/^GF_SECURITY_ADMIN_PASSWORD=//p' .stack/compose/grafana.env)
+          count=$(curl -fsS -u "admin:$password" 'http://127.0.0.1:3000/api/search?tag=lsk' | python -c 'import json,sys; print(len(json.load(sys.stdin)))')
+          echo "$count dashboards"; test "$count" -eq 9
+      - {name: Logs on failure, if: failure(), run: "docker compose -f deploy/compose/compose.yaml ps -a; docker compose -f deploy/compose/compose.yaml logs --tail 30"}
+
+  infrastructure:
+    name: Terraform, Helm and GitOps validation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with: {terraform_version: "1.13.4"}
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with: {version: v3.19.0}
+      - name: Terraform
+        run: |
+          terraform -chdir=infra/terraform fmt -check -recursive
+          terraform -chdir=infra/terraform init -backend=false -input=false
+          terraform -chdir=infra/terraform validate
+      - name: Install kubeconform and helm-unittest
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL -o /tmp/kc.tgz https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz
+          echo "c31518ddd122663b3f3aa874cfe8178cb0988de944f29c74a0b9260920d115d3  /tmp/kc.tgz" | sha256sum -c
+          tar -xzf /tmp/kc.tgz -C "$HOME/bin" kubeconform
+          curl -fsSL -o /tmp/ut.tgz https://github.com/helm-unittest/helm-unittest/releases/download/v1.0.0/helm-unittest-linux-amd64-1.0.0.tgz
+          echo "9d9df801afe72c1629f6b6e89f7a57bb9d795be0ccc10c9b7245091a56e80029  /tmp/ut.tgz" | sha256sum -c
+          tar -xzf /tmp/ut.tgz -C "$HOME/bin" untt
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+      - {name: Chart tests, run: untt deploy/helm/lsk-platform}
+      - name: Render every environment and validate against Kubernetes schemas
+        run: |
+          digest="sha256:$(printf '0%.0s' {1..64})"
+          pins="images.services.digest=$digest,images.policyEngine.digest=$digest,images.portal.digest=$digest,images.keycloak.digest=$digest"
+          for env in kind dev staging production; do
+            echo "== $env"
+            helm lint deploy/helm/lsk-platform -f "deploy/helm/lsk-platform/values-$env.yaml" --set "$pins"
+            helm template lsk deploy/helm/lsk-platform -n lsk -f "deploy/helm/lsk-platform/values-$env.yaml" --set "$pins" > "/tmp/$env.yaml"
+            kubeconform -strict -summary -kubernetes-version 1.33.0 -schema-location default \
+              -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+              -skip ManagedCertificate,FrontendConfig,BackendConfig "/tmp/$env.yaml"
+          done
+      - name: Argo CD applications
+        run: |
+          kubeconform -strict -summary -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' deploy/argocd
+          # Prove that each pinned upstream chart version exists and renders with our values.
+          python3 - <<'PY'
+          import json, subprocess, tempfile, yaml
+          for app in yaml.safe_load_all(open("deploy/argocd/monitoring.yaml")):
+              source = app["spec"]["source"]
+              with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as values:
+                  json.dump(source["helm"]["valuesObject"], values)
+              command = ["helm", "template", app["metadata"]["name"], source["chart"], "--repo", source["repoURL"],
+                         "--version", str(source["targetRevision"]), "-n", "monitoring", "-f", values.name]
+              subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+              print("rendered", source["chart"], source["targetRevision"])
+          PY

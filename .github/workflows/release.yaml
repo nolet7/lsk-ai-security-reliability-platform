@@ -1,0 +1,98 @@
+# A version tag builds, scans, signs and publishes images, verifies the signatures, then proposes the new
+# digests for staging in a pull request. Argo CD deploys what is merged. Needs the repository variables
+# printed by `terraform output github_actions`; without them the workflow stops with a clear message.
+name: release
+on:
+  push: {tags: ["v*.*.*"]}
+permissions: {contents: read}
+concurrency: {group: release, cancel-in-progress: false}
+
+jobs:
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions: {contents: read, id-token: write}
+    outputs:
+      services: ${{ steps.digests.outputs.services }}
+      policyEngine: ${{ steps.digests.outputs.policyEngine }}
+      portal: ${{ steps.digests.outputs.portal }}
+      keycloak: ${{ steps.digests.outputs.keycloak }}
+    env: {REGISTRY: "${{ vars.GCP_REGISTRY }}", TAG: "${{ github.ref_name }}"}
+    steps:
+      - name: Require configuration
+        run: test -n "$REGISTRY" || { echo "::error::Set GCP_REGISTRY, GCP_WORKLOAD_IDENTITY_PROVIDER and GCP_SERVICE_ACCOUNT (docs/operations/deployment.md)"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - name: Registry login
+        env: {TOKEN: "${{ steps.auth.outputs.access_token }}"}
+        run: echo "$TOKEN" | docker login -u oauth2accesstoken --password-stdin "https://${REGISTRY%%/*}"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Build
+        run: |
+          docker build -f deploy/docker/services.Dockerfile -t "$REGISTRY/lsk-services:$TAG" .
+          docker build -f services/policy-engine/Dockerfile -t "$REGISTRY/lsk-policy-engine:$TAG" .
+          docker build -f apps/security-portal/Dockerfile -t "$REGISTRY/lsk-portal:$TAG" .
+          docker pull quay.io/keycloak/keycloak:26.4.0
+          docker tag quay.io/keycloak/keycloak:26.4.0 "$REGISTRY/keycloak:26.4.0-$TAG"
+          python3 -m pip install --quiet pyyaml==6.0.3 && python3 scripts/check_exceptions.py
+      - name: Scan before publishing
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        with: {image-ref: "${{ vars.GCP_REGISTRY }}/lsk-services:${{ github.ref_name }}", severity: "HIGH,CRITICAL", ignore-unfixed: "true", exit-code: "1", trivyignores: .trivyignore}
+      - id: digests
+        name: Push, sign and verify
+        env: {IDENTITY: "https://github.com/${{ github.repository }}/.github/workflows/release.yaml@${{ github.ref }}"}
+        run: |
+          publish() {
+            docker push -q "$REGISTRY/$2" >/dev/null
+            ref="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REGISTRY/$2" | grep "^$REGISTRY/" | head -1)"
+            cosign sign --yes "$ref"
+            cosign verify "$ref" --certificate-identity "$IDENTITY" --certificate-oidc-issuer https://token.actions.githubusercontent.com >/dev/null
+            echo "$1=${ref#*@}" >> "$GITHUB_OUTPUT"
+          }
+          publish services "lsk-services:$TAG"
+          publish policyEngine "lsk-policy-engine:$TAG"
+          publish portal "lsk-portal:$TAG"
+          publish keycloak "keycloak:26.4.0-$TAG"
+      - name: SBOM
+        uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        with: {image: "${{ vars.GCP_REGISTRY }}/lsk-services:${{ github.ref_name }}", output-file: sbom.spdx.json, upload-artifact: "true"}
+      - name: Attest the SBOM
+        env: {DIGEST: "${{ steps.digests.outputs.services }}"}
+        run: cosign attest --yes --type spdxjson --predicate sbom.spdx.json "$REGISTRY/lsk-services@$DIGEST"
+
+  propose:
+    needs: images
+    runs-on: ubuntu-24.04
+    permissions: {contents: write, pull-requests: write}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {ref: main}
+      - name: Open the staging pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SERVICES: ${{ needs.images.outputs.services }}
+          POLICY: ${{ needs.images.outputs.policyEngine }}
+          PORTAL: ${{ needs.images.outputs.portal }}
+          KEYCLOAK: ${{ needs.images.outputs.keycloak }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > deploy/helm/lsk-platform/images-staging.yaml <<YAML
+          # Written by .github/workflows/release.yaml for $TAG. Copy to images-production.yaml to promote.
+          images:
+            services: {digest: "$SERVICES"}
+            policyEngine: {digest: "$POLICY"}
+            portal: {digest: "$PORTAL"}
+            keycloak: {digest: "$KEYCLOAK"}
+          YAML
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "release/$TAG"
+          git commit -am "deploy(staging): $TAG"
+          git push -u origin "release/$TAG"
+          gh pr create --title "Deploy $TAG to staging" --body "Signed and verified image digests from the release workflow."
