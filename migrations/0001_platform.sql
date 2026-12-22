@@ -344,4 +344,6 @@ GRANT USAGE ON SCHEMA audit TO lsk_audit;
 GRANT SELECT, INSERT ON audit.events, audit.checkpoints TO lsk_audit;
 
 -- LangGraph checkpoints live in their own schema, which the agent manages itself.
-CREATE SCHEMA investigator AUTHORIZATION lsk_app;
+-- Granted rather than owned: managed PostgreSQL gives the migration role no right to act as lsk_app.
+CREATE SCHEMA investigator;
+GRANT USAGE, CREATE ON SCHEMA investigator TO lsk_app;

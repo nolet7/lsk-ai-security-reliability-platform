@@ -1,0 +1,100 @@
+{{- if .Values.devInfra.enabled }}
+{{- /* Random secrets, kept across upgrades by reading the existing Secret. */}}
+{{- $existing := (lookup "v1" "Secret" .Release.Namespace .Values.secrets.existingSecret).data | default dict }}
+{{- $clients := list "lsk-cli" "claims-assistant" "support-agent" "legacy-chatbot" "shadow-app" "evaluation-service" "incident-investigator" "svc-gateway" "svc-mcp-gateway" "svc-approval" "svc-audit" "svc-evaluation" "svc-incidents" "svc-synthetic" }}
+{{- $s := dict }}
+{{- $keys := list "pg_admin" "app_db_password" "audit_db_password" "redis" "tool_credential_key" "alert_webhook_token" "synthetic_admin_token" "audit_signing_key" "keycloak_admin_password" "demo_user_password" }}
+{{- range $clients }}{{- $keys = append $keys (printf "client_secret_%s" .) }}{{- end }}
+{{- range $key := $keys }}
+{{- if hasKey $existing $key }}{{- $_ := set $s $key (index $existing $key | b64dec) }}{{- else }}{{- $_ := set $s $key (randAlphaNum 40) }}{{- end }}
+{{- end }}
+{{- $dsn := "postgresql://%s:%s@postgres:5432/lsk" }}
+{{- $_ := set $s "database_url" (printf $dsn "lsk_app" (get $s "app_db_password")) }}
+{{- $_ := set $s "audit_database_url" (printf $dsn "lsk_audit" (get $s "audit_db_password")) }}
+{{- $_ := set $s "admin_database_url" (printf $dsn "lsk_owner" (get $s "pg_admin")) }}
+{{- $_ := set $s "redis_url" (printf "redis://:%s@redis:6379/0" (get $s "redis")) }}
+{{- $_ := set $s "evaluation_app_secret" (get $s "client_secret_evaluation-service") }}
+apiVersion: v1
+kind: Secret
+metadata: {name: {{ .Values.secrets.existingSecret }}}
+type: Opaque
+data:
+  {{- range $key, $value := $s }}
+  {{ $key }}: {{ $value | b64enc }}
+  {{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: keycloak-realm}
+data:
+  lsk-realm.json: |
+    {{- .Files.Get "files/lsk-realm.json" | nindent 4 }}
+{{- range $name, $spec := dict
+  "postgres" (dict "image" "pgvector/pgvector:pg16" "port" 5432 "uid" 999 "memory" "512Mi")
+  "redis" (dict "image" "redis:7.4-alpine" "port" 6379 "uid" 999 "memory" "192Mi")
+  "keycloak" (dict "image" "quay.io/keycloak/keycloak:26.4.0" "port" 8180 "uid" 1000 "memory" "1Gi") }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $name }}}
+spec:
+  selector: {app.kubernetes.io/name: {{ $name }}}
+  ports: [{name: tcp, port: {{ $spec.port }}}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: {{ $name }}, labels: {app.kubernetes.io/name: {{ $name }}}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app.kubernetes.io/name: {{ $name }}}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: {{ $name }}}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: {{ $spec.uid }}, runAsGroup: {{ $spec.uid }}, fsGroup: {{ $spec.uid }}, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: {{ $name }}
+          image: {{ $spec.image }}
+          ports: [{containerPort: {{ $spec.port }}}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources: {requests: {cpu: 100m, memory: {{ $spec.memory }}}, limits: {memory: {{ $spec.memory }}}}
+          {{- if eq $name "postgres" }}
+          env:
+            - {name: POSTGRES_USER, value: lsk_owner}
+            - {name: POSTGRES_DB, value: lsk}
+            - {name: PGDATA, value: /data/pg}
+            - {name: POSTGRES_PASSWORD, valueFrom: {secretKeyRef: {name: {{ $.Values.secrets.existingSecret }}, key: pg_admin}}}
+          readinessProbe: {exec: {command: [pg_isready, -h, 127.0.0.1, -U, lsk_owner, -d, lsk]}, periodSeconds: 3}
+          {{- else if eq $name "redis" }}
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              printf 'requirepass %s\nsave ""\nappendonly no\nmaxmemory 128mb\nmaxmemory-policy noeviction\n' "$REDIS_PASSWORD" > /data/redis.conf
+              exec redis-server /data/redis.conf
+          env: [{name: REDIS_PASSWORD, valueFrom: {secretKeyRef: {name: {{ $.Values.secrets.existingSecret }}, key: redis}}}]
+          readinessProbe: {tcpSocket: {port: 6379}, periodSeconds: 3}
+          {{- else }}
+          args: [start-dev, --import-realm, --http-port=8180, --cache=local]
+          env:
+            - {name: KC_BOOTSTRAP_ADMIN_USERNAME, value: admin}
+            - {name: KC_BOOTSTRAP_ADMIN_PASSWORD, valueFrom: {secretKeyRef: {name: {{ $.Values.secrets.existingSecret }}, key: keycloak_admin_password}}}
+            - {name: KC_DEMO_USER_PASSWORD, valueFrom: {secretKeyRef: {name: {{ $.Values.secrets.existingSecret }}, key: demo_user_password}}}
+            {{- range $clients }}
+            - {name: KC_SECRET_{{ . | upper | replace "-" "_" }}, valueFrom: {secretKeyRef: {name: {{ $.Values.secrets.existingSecret }}, key: client_secret_{{ . }}}}}
+            {{- end }}
+          readinessProbe: {httpGet: {path: /realms/lsk, port: 8180}, periodSeconds: 5, failureThreshold: 60}
+          {{- end }}
+          volumeMounts:
+            - {name: data, mountPath: {{ ternary "/opt/keycloak/data/h2" "/data" (eq $name "keycloak") }}}
+            {{- if eq $name "keycloak" }}
+            - {name: realm, mountPath: /opt/keycloak/data/import, readOnly: true}
+            {{- end }}
+      volumes:
+        # Data is lost with the pod: this profile is for throwaway environments.
+        - {name: data, emptyDir: {sizeLimit: 2Gi}}
+        {{- if eq $name "keycloak" }}
+        - {name: realm, configMap: {name: keycloak-realm}}
+        {{- end }}
+{{- end }}
+{{- end }}

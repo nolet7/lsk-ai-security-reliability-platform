@@ -1,0 +1,26 @@
+{{- if .Values.observability.serviceMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata: {name: lsk, labels: {release: kube-prometheus-stack}}
+spec:
+  selector: {matchLabels: {lsk.io/metrics: "true"}}
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      relabelings:
+        - {targetLabel: job, replacement: lsk}
+        - {sourceLabels: [__meta_kubernetes_service_name], targetLabel: service}
+      metricRelabelings:
+        - {sourceLabels: [exported_service], regex: (.+), targetLabel: service}
+        - {regex: exported_service, action: labeldrop}
+{{- end }}
+{{- if .Values.observability.rules }}
+{{- range $name := list "alerts" "slo-rules" }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata: {name: lsk-{{ $name }}, labels: {release: kube-prometheus-stack}}
+spec: {{- $.Files.Get (printf "files/%s.yaml" $name) | nindent 2 }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,13 @@
+# Google Cloud staging: managed PostgreSQL and Redis, Secret Manager, mock providers for repeatable tests.
+# PROJECT, example.com and digests are replaced per installation (docs/operations/deployment.md).
+environment: staging
+images: {registry: us-central1-docker.pkg.dev/PROJECT/lsk}
+synthetic: {enabled: true}
+secrets: {mode: gcp, gcp: {project: PROJECT, prefix: lsk-staging}}
+oidc:
+  issuer: https://auth.staging.example.com/realms/lsk
+  jwksUrl: http://keycloak:8180/realms/lsk/protocol/openid-connect/certs
+  tokenUrl: http://keycloak:8180/realms/lsk/protocol/openid-connect/token
+keycloak: {enabled: true, hostname: auth.staging.example.com, replicas: 1, databaseUrl: "jdbc:postgresql://DATABASE_IP:5432/keycloak?sslmode=require"}
+ingress: {enabled: true, host: ai.staging.example.com, authHost: auth.staging.example.com, staticIpName: lsk-staging, securityPolicy: lsk-staging}
+observability: {otlpEndpoint: "http://otel-collector.monitoring:4318", serviceMonitor: true, rules: true}

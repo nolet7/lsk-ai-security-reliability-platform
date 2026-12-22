@@ -1,0 +1,7 @@
+apiVersion: v2
+name: lsk-platform
+description: Enterprise AI security and reliability control plane
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.30.0-0"

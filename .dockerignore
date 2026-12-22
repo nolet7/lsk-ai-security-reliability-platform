@@ -1,0 +1,8 @@
+.git
+.venv
+.stack
+**/node_modules
+**/dist
+**/__pycache__
+**/.terraform
+.env

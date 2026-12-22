@@ -1,0 +1,68 @@
+{{- if and .Values.keycloak.enabled (not .Values.devInfra.enabled) }}
+# Keycloak in production mode on the managed database. An operator imports the realm once
+# (docs/operations/deployment.md), because a realm file with client secrets must not live in Git.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: keycloak}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"default": "keycloak"}'
+spec:
+  selector: {app.kubernetes.io/name: keycloak}
+  ports: [{name: http, port: 8180}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: keycloak-discovery}
+spec: {clusterIP: None, publishNotReadyAddresses: true, selector: {app.kubernetes.io/name: keycloak}, ports: [{port: 7800}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: keycloak, labels: {app.kubernetes.io/name: keycloak}}
+spec:
+  replicas: {{ .Values.keycloak.replicas }}
+  selector: {matchLabels: {app.kubernetes.io/name: keycloak}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: keycloak, app.kubernetes.io/part-of: lsk-platform}}
+    spec:
+      serviceAccountName: keycloak
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, seccompProfile: {type: RuntimeDefault}}
+      topologySpreadConstraints: {{- include "lsk.spread" "keycloak" | nindent 8 }}
+      containers:
+        - name: keycloak
+          image: {{ include "lsk.image" (list . .Values.images.keycloak) }}
+          command: [/bin/bash, -ec]
+          args:
+            - |
+              export KC_DB_PASSWORD="$(cat /var/run/secrets/lsk/keycloak_db_password)"
+              export KC_BOOTSTRAP_ADMIN_PASSWORD="$(cat /var/run/secrets/lsk/keycloak_admin_password)"
+              exec /opt/keycloak/bin/kc.sh start
+          env:
+            - {name: KC_DB, value: postgres}
+            - {name: KC_DB_URL, value: {{ required "keycloak.databaseUrl is required" .Values.keycloak.databaseUrl | quote }}}
+            - {name: KC_DB_USERNAME, value: keycloak}
+            - {name: KC_BOOTSTRAP_ADMIN_USERNAME, value: bootstrap-admin}
+            - {name: KC_HTTP_ENABLED, value: "true"}
+            - {name: KC_HTTP_PORT, value: "8180"}
+            - {name: KC_HOSTNAME, value: "https://{{ .Values.keycloak.hostname }}"}
+            - {name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC, value: "true"}
+            - {name: KC_PROXY_HEADERS, value: xforwarded}
+            - {name: KC_HEALTH_ENABLED, value: "true"}
+            - {name: KC_CACHE_STACK, value: kubernetes}
+            - {name: JAVA_OPTS_APPEND, value: "-Djgroups.dns.query=keycloak-discovery.{{ .Release.Namespace }}.svc.cluster.local"}
+          ports: [{name: http, containerPort: 8180}, {name: health, containerPort: 9000}, {name: jgroups, containerPort: 7800}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {memory: 1536Mi}}
+          startupProbe: {httpGet: {path: /health/started, port: health}, periodSeconds: 5, failureThreshold: 60}
+          readinessProbe: {httpGet: {path: /health/ready, port: health}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /health/live, port: health}, periodSeconds: 10}
+          volumeMounts: [{name: secrets, mountPath: /var/run/secrets/lsk, readOnly: true}]
+      volumes: {{- include "lsk.secretVolume" (list . "keycloak") | nindent 8 }}
+{{- end }}

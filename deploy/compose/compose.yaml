@@ -1,0 +1,132 @@
+# Full platform with container images. `make dev-docker` renders .stack/compose first.
+name: lsk
+x-service: &service
+  image: lsk-services:${LSK_TAG:-dev}
+  env_file: [../../.stack/compose/platform.env]
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  networks: [platform]
+  depends_on:
+    seed: {condition: service_completed_successfully}
+    keycloak: {condition: service_healthy}
+    policy-engine: {condition: service_started}
+x-probe: &probe
+  test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+  interval: 5s
+  timeout: 5s
+  retries: 30
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment: {POSTGRES_USER: lsk_owner, POSTGRES_DB: lsk, POSTGRES_PASSWORD_FILE: /run/secrets/pg_admin}
+    secrets: [pg_admin]
+    volumes: [postgres:/var/lib/postgresql/data]
+    networks: [platform]
+    healthcheck: {test: ["CMD-SHELL", "pg_isready -U lsk_owner -d lsk"], interval: 3s, retries: 20}
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "/etc/redis/redis.conf"]
+    volumes: ["../../.stack/compose/redis.conf:/etc/redis/redis.conf:ro"]
+    networks: [platform]
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.0
+    command: [start-dev, --import-realm, --http-port=8180, --hostname=http://127.0.0.1:8180, --hostname-backchannel-dynamic=true, --health-enabled=true]
+    env_file: [../../.stack/compose/keycloak.env]
+    volumes: ["../keycloak/lsk-realm.json:/opt/keycloak/data/import/lsk-realm.json:ro"]
+    ports: ["127.0.0.1:8180:8180"]
+    networks: [platform, edge]
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3; grep -q UP <&3"]
+      interval: 5s
+      retries: 40
+  policy-engine:
+    image: lsk-policy-engine:${LSK_TAG:-dev}
+    build: {context: ../.., dockerfile: services/policy-engine/Dockerfile}
+    read_only: true
+    networks: [platform]
+  migrate:
+    image: lsk-services:${LSK_TAG:-dev}
+    build: {context: ../.., dockerfile: deploy/docker/services.Dockerfile}
+    entrypoint: [python, scripts/migrate.py]
+    env_file: [../../.stack/compose/admin.env]
+    networks: [platform]
+    depends_on: {postgres: {condition: service_healthy}}
+  seed:
+    image: lsk-services:${LSK_TAG:-dev}
+    entrypoint: [python, scripts/seed.py]
+    env_file: [../../.stack/compose/platform.env]
+    networks: [platform]
+    depends_on: {migrate: {condition: service_completed_successfully}}
+
+  synthetic-integrations: {<<: *service, command: [uvicorn, "lsk_synthetic.main:app", --host, 0.0.0.0, --port, "8000", --no-access-log], environment: {LSK_CLIENT_ID: svc-synthetic}, env_file: [../../.stack/compose/platform.env, ../../.stack/compose/client-svc-synthetic.env], ports: ["127.0.0.1:8008:8000"], networks: [platform, edge], healthcheck: *probe}
+  audit: {<<: *service, command: [uvicorn, "lsk_audit.main:app", --host, 0.0.0.0, --port, "8000", --no-access-log], environment: {LSK_CLIENT_ID: svc-audit}, env_file: [../../.stack/compose/platform.env, ../../.stack/compose/client-svc-audit.env], ports: ["127.0.0.1:8004:8000"], networks: [platform, edge], healthcheck: *probe}
+  approval: {<<: *service, command: [uvicorn, "lsk_approval.main:app", --host, 0.0.0.0, --port, "8000", --no-access-log], environment: {LSK_CLIENT_ID: svc-approval}, env_file: [../../.stack/compose/platform.env, ../../.stack/compose/client-svc-approval.env], ports: ["127.0.0.1:8003:8000"], networks: [platform, edge], healthcheck: *probe}
+  security-gateway: {<<: *service, command: [uvicorn, "lsk_gateway.main:app", --host, 0.0.0.0, --port, "8000", --no-access-log], environment: {LSK_CLIENT_ID: svc-gateway}, env_file: [../../.stack/compose/platform.env, ../../.stack/compose/client-svc-gateway.env], ports: ["127.0.0.1:8001:8000"], networks: [platform, edge], healthcheck: *probe}
+  mcp-gateway: {<<: *service, command: [uvicorn, "lsk_mcp_gateway.main:app", --host, 0.0.0.0, --port, "8000", --no-access-log], environment: {LSK_CLIENT_ID: svc-mcp-gateway}, env_file: [../../.stack/compose/platform.env, ../../.stack/compose/client-svc-mcp-gateway.env], ports: ["127.0.0.1:8002:8000"], networks: [platform, edge], healthcheck: *probe}
+  evaluation: {<<: *service, command: [uvicorn, "lsk_evaluation.main:app", --host, 0.0.0.0, --port, "8000", --no-access-log], environment: {LSK_CLIENT_ID: svc-evaluation}, env_file: [../../.stack/compose/platform.env, ../../.stack/compose/client-svc-evaluation.env], ports: ["127.0.0.1:8005:8000"], networks: [platform, edge], healthcheck: *probe}
+  incident-manager: {<<: *service, command: [uvicorn, "lsk_incidents.main:app", --host, 0.0.0.0, --port, "8000", --no-access-log], environment: {LSK_CLIENT_ID: svc-incidents}, env_file: [../../.stack/compose/platform.env, ../../.stack/compose/client-svc-incidents.env], ports: ["127.0.0.1:8006:8000"], networks: [platform, edge], healthcheck: *probe}
+  incident-investigator: {<<: *service, command: [uvicorn, "lsk_investigator.main:app", --host, 0.0.0.0, --port, "8000", --no-access-log], environment: {LSK_CLIENT_ID: incident-investigator}, env_file: [../../.stack/compose/platform.env, ../../.stack/compose/client-incident-investigator.env], ports: ["127.0.0.1:8007:8000"], networks: [platform, edge], healthcheck: *probe}
+
+  portal:
+    image: lsk-portal:${LSK_TAG:-dev}
+    build: {context: ../.., dockerfile: apps/security-portal/Dockerfile}
+    environment:
+      OIDC_ISSUER: http://127.0.0.1:8180/realms/lsk
+      OIDC_ORIGIN: http://127.0.0.1:8180
+      DNS_RESOLVER: 127.0.0.11
+      GATEWAY_UPSTREAM: security-gateway:8000
+      MCP_UPSTREAM: mcp-gateway:8000
+      APPROVAL_UPSTREAM: approval:8000
+      AUDIT_UPSTREAM: audit:8000
+      EVALUATION_UPSTREAM: evaluation:8000
+      INCIDENTS_UPSTREAM: incident-manager:8000
+    ports: ["127.0.0.1:8080:8080"]
+    networks: [platform, edge]
+
+  loki:
+    image: grafana/loki:3.5.5
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes: ["../../.stack/compose/loki.yaml:/etc/loki/config.yaml:ro"]
+    networks: [platform]
+  tempo:
+    image: grafana/tempo:2.8.2
+    command: ["-config.file=/etc/tempo.yaml"]
+    volumes: ["../../.stack/compose/tempo.yaml:/etc/tempo.yaml:ro"]
+    networks: [platform]
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.136.0
+    command: ["--config=/etc/otel/collector.yaml"]
+    environment: {OTEL_LISTEN: "0.0.0.0:4318", TEMPO_OTLP: "http://tempo:4328", LOKI_OTLP: "http://loki:3100/otlp"}
+    volumes: ["../../observability/otel/collector.yaml:/etc/otel/collector.yaml:ro"]
+    networks: [platform]
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    command: ["--config.file=/etc/alertmanager/alertmanager.yaml", "--storage.path=/alertmanager"]
+    volumes: ["../../.stack/compose/alertmanager:/etc/alertmanager:ro"]
+    networks: [platform]
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yaml"]
+    volumes: ["../../.stack/compose/prometheus:/etc/prometheus:ro"]
+    ports: ["127.0.0.1:9090:9090"]
+    networks: [platform, edge]
+  grafana:
+    image: grafana/grafana:12.2.0
+    env_file: [../../.stack/compose/grafana.env]
+    volumes:
+      - ../../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["127.0.0.1:3000:3000"]
+    networks: [platform, edge]
+
+networks:
+  # Containers attached only to "platform" have no route out of the host.
+  platform: {internal: true}
+  edge: {}
+volumes: {postgres: {}}
+secrets:
+  pg_admin: {file: ../../.stack/compose/pg-admin}

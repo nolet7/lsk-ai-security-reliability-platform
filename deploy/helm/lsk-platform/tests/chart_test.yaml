@@ -1,0 +1,212 @@
+# Run with helm-unittest: helm unittest deploy/helm/lsk-platform
+suite: platform chart
+release:
+  name: lsk
+  namespace: lsk
+templates:
+- admission.yaml
+- dev-infra.yaml
+- edge.yaml
+- jobs.yaml
+- keycloak.yaml
+- network-policies.yaml
+- secrets-gcp.yaml
+- services.yaml
+- validate.yaml
+- config.yaml
+tests:
+- it: refuses synthetic systems in production
+  template: validate.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    synthetic.enabled: true
+  asserts:
+  - failedTemplate:
+      errorPattern: synthetic systems
+  values:
+  - ../values-production.yaml
+- it: refuses Kubernetes secrets outside development
+  template: validate.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    secrets.mode: kubernetes
+  asserts:
+  - failedTemplate:
+      errorPattern: secrets.mode
+  values:
+  - ../values-staging.yaml
+- it: refuses disabling network policies in production
+  template: validate.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    networkPolicy.enabled: false
+  asserts:
+  - failedTemplate:
+      errorPattern: cannot be disabled
+  values:
+  - ../values-production.yaml
+- it: refuses image tags in production
+  template: edge.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: ''
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  asserts:
+  - failedTemplate:
+      errorPattern: need an image digest
+  values:
+  - ../values-production.yaml
+- it: allows only the gateway to reach external providers
+  template: network-policies.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  asserts:
+  - equal:
+      path: spec.podSelector.matchLabels
+      value:
+        lsk.io/provider-egress: 'true'
+  documentSelector:
+    path: metadata.name
+    value: provider-egress
+- it: denies all traffic by default
+  template: network-policies.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  asserts:
+  - equal:
+      path: spec
+      value:
+        podSelector: {}
+        policyTypes:
+        - Ingress
+        - Egress
+  documentSelector:
+    path: metadata.name
+    value: default-deny
+- it: requires registry images by digest in production
+  template: admission.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  asserts:
+  - matchRegex:
+      path: spec.validations[4].expression
+      pattern: '@sha256:'
+  values:
+  - ../values-production.yaml
+  documentSelector:
+    path: kind
+    value: ValidatingAdmissionPolicy
+- it: gives the audit service only its own secrets
+  template: secrets-gcp.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  asserts:
+  - matchRegex:
+      path: spec.parameters.secrets
+      pattern: audit-database-url
+  - notMatchRegex:
+      path: spec.parameters.secrets
+      pattern: 'path: database_url'
+  values:
+  - ../values-production.yaml
+  documentSelector:
+    path: metadata.name
+    value: lsk-audit
+- it: renders every production workload
+  template: services.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  asserts:
+  - hasDocuments:
+      count: 7
+      filterAware: true
+  - equal:
+      path: spec.template.spec.securityContext.runAsNonRoot
+      value: true
+  - equal:
+      path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+      value: true
+  - equal:
+      path: spec.template.spec.containers[0].securityContext.capabilities.drop
+      value:
+      - ALL
+  values:
+  - ../values-production.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+    matchMany: true
+- it: renders development data stores
+  template: dev-infra.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  asserts:
+  - hasDocuments:
+      count: 3
+      filterAware: true
+  values:
+  - ../values-kind.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+    matchMany: true
+- it: renders managed Keycloak
+  template: keycloak.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].image
+      pattern: '@sha256:'
+  values:
+  - ../values-production.yaml
+  documentSelector:
+    path: kind
+    value: Deployment
+- it: renders migration without synthetic data in production
+  template: jobs.yaml
+  set:
+    images.services.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.policyEngine.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.portal.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    images.keycloak.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].args[0]
+      pattern: --no-synthetic
+  values:
+  - ../values-production.yaml
+  documentSelector:
+    path: kind
+    value: Job

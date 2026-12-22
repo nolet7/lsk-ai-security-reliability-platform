@@ -1,0 +1,33 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lsk-config
+  labels: {{- include "lsk.labels" . | nindent 4 }}
+data:
+  LSK_ENVIRONMENT: {{ .Values.environment }}
+  LSK_SECRET_BACKEND: {{ ternary "vault" "file" (eq .Values.secrets.mode "vault") }}
+  {{- if eq .Values.secrets.mode "vault" }}
+  LSK_VAULT_ADDR: {{ required "secrets.vault.address is required" .Values.secrets.vault.address }}
+  LSK_VAULT_PATH: {{ .Values.secrets.vault.path }}
+  LSK_VAULT_ROLE: {{ .Values.secrets.vault.role }}
+  {{- end }}
+  LSK_OIDC_ISSUER: {{ .Values.oidc.issuer }}
+  LSK_OIDC_JWKS_URL: {{ .Values.oidc.jwksUrl | quote }}
+  LSK_OIDC_TOKEN_URL: {{ .Values.oidc.tokenUrl | quote }}
+  LSK_PII_ENGINE: {{ .Values.piiEngine }}
+  LSK_OPA_URL: http://policy-engine:8181
+  LSK_GATEWAY_URL: http://security-gateway:8000
+  LSK_MCP_GATEWAY_URL: http://mcp-gateway:8000
+  LSK_APPROVAL_URL: http://approval:8000
+  LSK_AUDIT_URL: http://audit:8000
+  LSK_EVALUATION_URL: http://evaluation:8000
+  LSK_INCIDENT_URL: http://incident-manager:8000
+  LSK_INVESTIGATOR_URL: http://incident-investigator:8000
+  LSK_SYNTHETIC_URL: http://synthetic-integrations:8000
+  LSK_PROMETHEUS_URL: {{ .Values.observability.prometheusUrl }}
+  LSK_LOKI_URL: {{ .Values.observability.lokiUrl }}
+  LSK_TEMPO_URL: {{ .Values.observability.tempoUrl }}
+  LSK_OTLP_ENDPOINT: {{ .Values.observability.otlpEndpoint | quote }}
+  LSK_VERTEX_PROJECT: {{ .Values.vertex.project | quote }}
+  LSK_VERTEX_LOCATION: {{ .Values.vertex.location | quote }}
+  LSK_VERTEX_MODEL: {{ .Values.vertex.model | quote }}

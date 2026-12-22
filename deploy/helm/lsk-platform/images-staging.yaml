@@ -1,0 +1,6 @@
+# Written by .github/workflows/release.yaml. Empty digests make the chart refuse to render.
+images:
+  services: {digest: ""}
+  policyEngine: {digest: ""}
+  portal: {digest: ""}
+  keycloak: {digest: ""}

@@ -1,0 +1,15 @@
+# Throwaway kind cluster: everything in-cluster, images loaded locally.
+environment: dev
+images: {pullPolicy: Never}
+synthetic: {enabled: true}
+devInfra: {enabled: true}
+services:
+  security-gateway: {replicas: {min: 1, max: 2}, resources: {cpu: 100m}}
+  mcp-gateway: {replicas: {min: 1, max: 1}, resources: {cpu: 100m}}
+  approval: {replicas: {min: 1, max: 1}, resources: {cpu: 50m}}
+  audit: {replicas: {min: 1, max: 1}, resources: {cpu: 50m}}
+  evaluation: {resources: {cpu: 50m}}
+  incident-manager: {replicas: {min: 1, max: 1}, resources: {cpu: 50m}}
+  incident-investigator: {resources: {cpu: 50m}}
+policyEngine: {replicas: {min: 1, max: 1}, resources: {cpu: 50m}}
+portal: {replicas: {min: 1, max: 1}, resources: {cpu: 50m}}

@@ -1,0 +1,120 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $service := "{podSelector: {matchLabels: {lsk.io/tier: service}}}" }}
+{{- $monitoring := printf "{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: %s}}}" .Values.observability.namespace }}
+# Default deny in both directions; everything below is an explicit exception.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny}
+spec: {podSelector: {}, policyTypes: [Ingress, Egress]}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-dns}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - {namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}}
+        - {ipBlock: {cidr: 169.254.20.10/32}}   # GKE node-local DNS cache
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: services}
+spec:
+  podSelector: {matchLabels: {lsk.io/tier: service}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from: [{{ $service }}, {podSelector: {matchLabels: {app.kubernetes.io/name: portal}}}, {{ $monitoring }}]
+      ports: [{protocol: TCP, port: 8000}]
+  egress:
+    - to: [{{ $service }}]
+      ports: [{protocol: TCP, port: 8000}]
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: policy-engine}}}]
+      ports: [{protocol: TCP, port: 8181}]
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/name: keycloak}}}]
+      ports: [{protocol: TCP, port: 8180}]
+    - to: [{{ $monitoring }}]
+      ports: [{protocol: TCP, port: 9090}, {protocol: TCP, port: 3100}, {protocol: TCP, port: 3200}, {protocol: TCP, port: 4318}]
+    {{- if eq .Values.secrets.mode "vault" }}
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: vault}}}]
+      ports: [{protocol: TCP, port: 8200}]
+    {{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: data-stores}
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/part-of, operator: In, values: [lsk-platform]}
+      - {key: app.kubernetes.io/name, operator: NotIn, values: [portal, policy-engine]}
+  policyTypes: [Egress]
+  egress:
+    {{- if .Values.devInfra.enabled }}
+    - to: [{podSelector: {matchExpressions: [{key: app.kubernetes.io/name, operator: In, values: [postgres, redis]}]}}]
+    {{- else }}
+    - to: [{ipBlock: {cidr: 10.0.0.0/8}}]   # Cloud SQL and Memorystore private addresses
+    {{- end }}
+      ports: [{protocol: TCP, port: 5432}, {protocol: TCP, port: 6379}, {protocol: TCP, port: 6378}]
+---
+# The only workload that may leave the network, and only by HTTPS. Private ranges stay excluded.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: provider-egress}
+spec:
+  podSelector: {matchLabels: {lsk.io/provider-egress: "true"}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{ipBlock: {cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]}}]
+      ports: [{protocol: TCP, port: 443}]
+    # Workload Identity metadata server
+    - to: [{ipBlock: {cidr: 169.254.169.252/32}}, {ipBlock: {cidr: 169.254.169.254/32}}]
+      ports: [{protocol: TCP, port: 80}, {protocol: TCP, port: 987}, {protocol: TCP, port: 988}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: policy-engine}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: policy-engine}}
+  policyTypes: [Ingress]
+  ingress: [{from: [{{ $service }}, {{ $monitoring }}], ports: [{protocol: TCP, port: 8181}]}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: portal}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: portal}}
+  policyTypes: [Ingress, Egress]
+  ingress: [{ports: [{protocol: TCP, port: 8080}]}]
+  egress: [{to: [{{ $service }}], ports: [{protocol: TCP, port: 8000}]}]
+{{- if or .Values.keycloak.enabled .Values.devInfra.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: keycloak}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/name: keycloak}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - {from: [{{ $service }}], ports: [{protocol: TCP, port: 8180}]}
+    - {from: [{podSelector: {matchLabels: {app.kubernetes.io/name: keycloak}}}], ports: [{protocol: TCP, port: 7800}]}
+    {{- if .Values.ingress.enabled }}
+    # Google Cloud load balancer and health checks
+    - from: [{ipBlock: {cidr: 35.191.0.0/16}}, {ipBlock: {cidr: 130.211.0.0/22}}]
+      ports: [{protocol: TCP, port: 8180}, {protocol: TCP, port: 9000}]
+    {{- end }}
+  egress: [{to: [{podSelector: {matchLabels: {app.kubernetes.io/name: keycloak}}}], ports: [{protocol: TCP, port: 7800}]}]
+{{- end }}
+{{- if .Values.devInfra.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: dev-data-stores}
+spec:
+  podSelector: {matchExpressions: [{key: app.kubernetes.io/name, operator: In, values: [postgres, redis]}]}
+  policyTypes: [Ingress]
+  ingress: [{from: [{podSelector: {matchLabels: {app.kubernetes.io/part-of: lsk-platform}}}]}]
+{{- end }}
+{{- end }}

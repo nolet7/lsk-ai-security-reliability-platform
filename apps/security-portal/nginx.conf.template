@@ -1,0 +1,28 @@
+# Rendered by the nginx image at start. ${OIDC_ORIGIN} is the only external origin the browser may contact.
+server {
+  listen 8080;
+  server_tokens off;
+  root /usr/share/nginx/html;
+  client_max_body_size 256k;
+  resolver ${DNS_RESOLVER} valid=10s;
+
+  add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ${OIDC_ORIGIN}; frame-src ${OIDC_ORIGIN}; form-action 'self' ${OIDC_ORIGIN}; base-uri 'none'; frame-ancestors 'self'" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy no-referrer always;
+  add_header Strict-Transport-Security "max-age=31536000" always;
+
+  location = /healthz { access_log off; default_type text/plain; return 200 "ok"; }
+  location = /config.json { default_type application/json; return 200 '{"issuer":"${OIDC_ISSUER}","clientId":"lsk-portal"}'; }
+
+  # Only the versioned API is exposed. Health, metrics and API docs stay inside the cluster.
+  location ~ ^/api/gateway(/v1/.*)$    { set $up ${GATEWAY_UPSTREAM};    proxy_pass http://$up$1$is_args$args; include /etc/nginx/proxy.inc; }
+  location ~ ^/api/mcp(/v1/.*)$        { set $up ${MCP_UPSTREAM};        proxy_pass http://$up$1$is_args$args; include /etc/nginx/proxy.inc; }
+  location ~ ^/api/approval(/v1/.*)$   { set $up ${APPROVAL_UPSTREAM};   proxy_pass http://$up$1$is_args$args; include /etc/nginx/proxy.inc; }
+  location ~ ^/api/audit(/v1/.*)$      { set $up ${AUDIT_UPSTREAM};      proxy_pass http://$up$1$is_args$args; include /etc/nginx/proxy.inc; }
+  location ~ ^/api/evaluation(/v1/.*)$ { set $up ${EVALUATION_UPSTREAM}; proxy_pass http://$up$1$is_args$args; include /etc/nginx/proxy.inc; }
+  location ~ ^/api/incidents(/v1/.*)$  { set $up ${INCIDENTS_UPSTREAM};  proxy_pass http://$up$1$is_args$args; include /etc/nginx/proxy.inc; }
+  location /api/ { return 404; }
+
+  location /assets/ { expires 1y; try_files $uri =404; }
+  location / { try_files $uri /index.html; }
+}

@@ -1,0 +1,18 @@
+# Production-oriented configuration. It has not been run in production; see docs/operations/production-readiness.md.
+environment: production
+images: {registry: us-central1-docker.pkg.dev/PROJECT/lsk}
+secrets: {mode: gcp, gcp: {project: PROJECT, prefix: lsk-production}}
+oidc:
+  issuer: https://auth.example.com/realms/lsk
+  jwksUrl: http://keycloak:8180/realms/lsk/protocol/openid-connect/certs
+  tokenUrl: http://keycloak:8180/realms/lsk/protocol/openid-connect/token
+keycloak: {enabled: true, hostname: auth.example.com, replicas: 2, databaseUrl: "jdbc:postgresql://DATABASE_IP:5432/keycloak?sslmode=require"}
+ingress: {enabled: true, host: ai.example.com, authHost: auth.example.com, staticIpName: lsk-production, securityPolicy: lsk-production}
+vertex: {project: PROJECT, location: us-central1, model: ""}
+workloadIdentity: {googleServiceAccounts: {security-gateway: lsk-production-gateway@PROJECT.iam.gserviceaccount.com}}
+observability: {otlpEndpoint: "http://otel-collector.monitoring:4318", serviceMonitor: true, rules: true}
+services:
+  security-gateway: {replicas: {min: 3, max: 20}}
+  mcp-gateway: {replicas: {min: 3, max: 10}}
+  evaluation: {replicas: {min: 2, max: 2}}
+policyEngine: {replicas: {min: 3, max: 10}}

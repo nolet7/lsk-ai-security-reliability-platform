@@ -1,0 +1,92 @@
+# Safe defaults. Environments override these in values-<environment>.yaml.
+environment: dev            # dev | staging | production
+images:
+  registry: ""              # e.g. us-central1-docker.pkg.dev/PROJECT/lsk
+  pullPolicy: IfNotPresent
+  # Set "digest" (sha256:...) for every real environment; the release pipeline does this.
+  services: {name: lsk-services, tag: dev, digest: ""}
+  policyEngine: {name: lsk-policy-engine, tag: dev, digest: ""}
+  portal: {name: lsk-portal, tag: dev, digest: ""}
+  keycloak: {name: keycloak, tag: "26.4.0", digest: ""}   # mirrored into the platform registry by the release pipeline
+
+oidc:
+  issuer: http://keycloak:8180/realms/lsk   # must equal the "iss" claim
+  jwksUrl: ""               # in-cluster URL, if different from the issuer
+  tokenUrl: ""
+
+secrets:
+  # kubernetes: an existing Secret, or one generated for throwaway clusters when devInfra.enabled
+  # gcp:        Google Secret Manager through the GKE add-on
+  # vault:      HashiCorp Vault KV v2 with Kubernetes auth
+  mode: kubernetes
+  existingSecret: lsk-secrets
+  gcp: {project: "", prefix: lsk}
+  vault: {address: "", path: secret/data/lsk, role: lsk}
+
+workloadIdentity: {googleServiceAccounts: {}}   # e.g. {security-gateway: lsk-gateway@PROJECT.iam.gserviceaccount.com}
+vertex: {project: "", location: us-central1, model: ""}
+piiEngine: presidio
+
+services:
+  security-gateway:
+    module: lsk_gateway
+    clientId: svc-gateway
+    replicas: {min: 2, max: 10}
+    resources: {cpu: 500m, memory: 1Gi, memoryLimit: 1536Mi}
+    providerEgress: true    # the only workload allowed to reach external model providers
+  mcp-gateway:
+    module: lsk_mcp_gateway
+    clientId: svc-mcp-gateway
+    replicas: {min: 2, max: 6}
+    resources: {cpu: 250m, memory: 768Mi, memoryLimit: 1Gi}
+  approval:
+    module: lsk_approval
+    clientId: svc-approval
+    replicas: {min: 2, max: 4}
+    resources: {cpu: 250m, memory: 256Mi, memoryLimit: 512Mi}
+  audit:
+    module: lsk_audit
+    clientId: svc-audit
+    replicas: {min: 2, max: 4}
+    resources: {cpu: 250m, memory: 256Mi, memoryLimit: 512Mi}
+  evaluation:
+    module: lsk_evaluation
+    clientId: svc-evaluation
+    replicas: {min: 1, max: 2}
+    resources: {cpu: 250m, memory: 256Mi, memoryLimit: 512Mi}
+  incident-manager:
+    module: lsk_incidents
+    clientId: svc-incidents
+    replicas: {min: 2, max: 4}
+    resources: {cpu: 250m, memory: 256Mi, memoryLimit: 512Mi}
+  incident-investigator:
+    module: lsk_investigator
+    clientId: incident-investigator
+    replicas: {min: 1, max: 1}
+    resources: {cpu: 250m, memory: 384Mi, memoryLimit: 768Mi}
+
+policyEngine: {replicas: {min: 2, max: 6}, resources: {cpu: 250m, memory: 128Mi, memoryLimit: 256Mi}}
+portal: {replicas: {min: 2, max: 4}, resources: {cpu: 250m, memory: 128Mi, memoryLimit: 256Mi}, dnsResolver: kube-dns.kube-system.svc.cluster.local}
+
+# Mock providers and business systems. A template check refuses them in production.
+synthetic: {enabled: false}
+# In-cluster PostgreSQL, Redis and Keycloak with generated passwords. Throwaway clusters only.
+devInfra: {enabled: false}
+
+keycloak: {enabled: false, hostname: "", replicas: 2, databaseUrl: ""}
+
+observability:
+  otlpEndpoint: ""
+  prometheusUrl: http://prometheus-operated.monitoring:9090
+  lokiUrl: http://loki.monitoring:3100
+  tempoUrl: http://tempo.monitoring:3200
+  namespace: monitoring     # allowed to scrape metrics and deliver alerts
+  serviceMonitor: false     # needs the Prometheus Operator CRDs
+  rules: false
+
+ingress: {enabled: false, host: "", authHost: "", staticIpName: "", securityPolicy: ""}
+networkPolicy: {enabled: true}
+admissionPolicy: {enabled: true}
+jobs:
+  retention: {schedule: "17 3 * * *"}
+  evaluation: {enabled: true, schedule: "41 5 * * *", dataset: enterprise-assist, models: [{model: support-assist, version: v1}]}

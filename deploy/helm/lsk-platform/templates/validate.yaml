@@ -1,0 +1,12 @@
+{{- if and (eq .Values.environment "production") (or .Values.synthetic.enabled .Values.devInfra.enabled) }}
+{{- fail "synthetic systems and in-cluster development data stores are not allowed in production" }}
+{{- end }}
+{{- if and (ne .Values.environment "dev") (eq .Values.secrets.mode "kubernetes") }}
+{{- fail "staging and production must use secrets.mode gcp or vault" }}
+{{- end }}
+{{- if and (ne .Values.environment "dev") (not (hasPrefix "https://" .Values.oidc.issuer)) }}
+{{- fail "staging and production need an https OIDC issuer" }}
+{{- end }}
+{{- if and (ne .Values.environment "dev") (not (and .Values.networkPolicy.enabled .Values.admissionPolicy.enabled)) }}
+{{- fail "network and admission policies cannot be disabled in staging or production" }}
+{{- end }}

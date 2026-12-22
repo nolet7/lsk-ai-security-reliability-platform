@@ -1,0 +1,166 @@
+{{- $root := . }}
+{{- range $name, $spec := dict "policy-engine" .Values.policyEngine "portal" .Values.portal }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: {{ $name }}}
+automountServiceAccountToken: false
+{{- if gt (int $spec.replicas.min) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: {{ $name }}}
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: {{ $name }}}}
+{{- end }}
+{{- if lt (int $spec.replicas.min) (int $spec.replicas.max) }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: {{ $name }}}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $name }}}
+  minReplicas: {{ $spec.replicas.min }}
+  maxReplicas: {{ $spec.replicas.max }}
+  metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}}]
+{{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: policy-engine, labels: {app.kubernetes.io/name: policy-engine}}
+spec:
+  selector: {app.kubernetes.io/name: policy-engine}
+  ports: [{name: http, port: 8181, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: policy-engine, labels: {app.kubernetes.io/name: policy-engine}}
+spec:
+  {{- if eq (int .Values.policyEngine.replicas.min) (int .Values.policyEngine.replicas.max) }}
+  replicas: {{ .Values.policyEngine.replicas.min }}
+  {{- end }}
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  selector: {matchLabels: {app.kubernetes.io/name: policy-engine}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: policy-engine, app.kubernetes.io/part-of: lsk-platform}}
+    spec:
+      serviceAccountName: policy-engine
+      automountServiceAccountToken: false
+      securityContext: {{- include "lsk.podSecurity" . | nindent 8 }}
+      topologySpreadConstraints: {{- include "lsk.spread" "policy-engine" | nindent 8 }}
+      containers:
+        - name: opa
+          image: {{ include "lsk.image" (list . .Values.images.policyEngine) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports: [{name: http, containerPort: 8181}]
+          securityContext: {{- include "lsk.containerSecurity" . | nindent 12 }}
+          resources: {{- include "lsk.resources" .Values.policyEngine.resources | nindent 12 }}
+          readinessProbe: {httpGet: {path: "/health?bundles", port: http}, periodSeconds: 3}
+          livenessProbe: {httpGet: {path: /health, port: http}, periodSeconds: 10}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: portal
+  labels: {app.kubernetes.io/name: portal}
+  {{- if .Values.ingress.enabled }}
+  annotations:
+    cloud.google.com/neg: '{"ingress": true}'
+    cloud.google.com/backend-config: '{"default": "lsk-portal"}'
+  {{- end }}
+spec:
+  selector: {app.kubernetes.io/name: portal}
+  ports: [{name: http, port: 8080, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: portal, labels: {app.kubernetes.io/name: portal}}
+spec:
+  {{- if eq (int .Values.portal.replicas.min) (int .Values.portal.replicas.max) }}
+  replicas: {{ .Values.portal.replicas.min }}
+  {{- end }}
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  selector: {matchLabels: {app.kubernetes.io/name: portal}}
+  template:
+    metadata: {labels: {app.kubernetes.io/name: portal, app.kubernetes.io/part-of: lsk-platform}}
+    spec:
+      serviceAccountName: portal
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101, fsGroup: 101, seccompProfile: {type: RuntimeDefault}}
+      topologySpreadConstraints: {{- include "lsk.spread" "portal" | nindent 8 }}
+      containers:
+        - name: nginx
+          image: {{ include "lsk.image" (list . .Values.images.portal) }}
+          imagePullPolicy: {{ .Values.images.pullPolicy }}
+          ports: [{name: http, containerPort: 8080}]
+          env:
+            - {name: OIDC_ISSUER, value: {{ .Values.oidc.issuer | quote }}}
+            - {name: OIDC_ORIGIN, value: {{ regexFind "^https?://[^/]+" .Values.oidc.issuer | quote }}}
+            - {name: DNS_RESOLVER, value: {{ .Values.portal.dnsResolver }}}
+            {{- $domain := printf "%s.svc.cluster.local:8000" .Release.Namespace }}
+            - {name: GATEWAY_UPSTREAM, value: "security-gateway.{{ $domain }}"}
+            - {name: MCP_UPSTREAM, value: "mcp-gateway.{{ $domain }}"}
+            - {name: APPROVAL_UPSTREAM, value: "approval.{{ $domain }}"}
+            - {name: AUDIT_UPSTREAM, value: "audit.{{ $domain }}"}
+            - {name: EVALUATION_UPSTREAM, value: "evaluation.{{ $domain }}"}
+            - {name: INCIDENTS_UPSTREAM, value: "incident-manager.{{ $domain }}"}
+          securityContext: {{- include "lsk.containerSecurity" . | nindent 12 }}
+          resources: {{- include "lsk.resources" .Values.portal.resources | nindent 12 }}
+          readinessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: conf, mountPath: /etc/nginx/conf.d}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+        - {name: conf, emptyDir: {sizeLimit: 1Mi}}
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: networking.gke.io/v1
+kind: ManagedCertificate
+metadata: {name: lsk}
+spec: {domains: [{{ .Values.ingress.host }}, {{ .Values.ingress.authHost }}]}
+---
+apiVersion: networking.gke.io/v1beta1
+kind: FrontendConfig
+metadata: {name: lsk}
+spec: {redirectToHttps: {enabled: true}}
+{{- range $name, $check := dict "lsk-portal" (dict "path" "/healthz" "port" 8080) "keycloak" (dict "path" "/health/ready" "port" 9000) }}
+---
+apiVersion: cloud.google.com/v1
+kind: BackendConfig
+metadata: {name: {{ $name }}}
+spec:
+  timeoutSec: 90
+  connectionDraining: {drainingTimeoutSec: 60}
+  healthCheck: {type: HTTP, requestPath: {{ $check.path }}, port: {{ $check.port }}}
+  {{- with $root.Values.ingress.securityPolicy }}
+  securityPolicy: {name: {{ . }}}
+  {{- end }}
+{{- end }}
+---
+# One public host for people and applications. Everything enters through the portal's proxy, which exposes only /v1 APIs.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lsk
+  annotations:
+    kubernetes.io/ingress.class: gce
+    kubernetes.io/ingress.global-static-ip-name: {{ .Values.ingress.staticIpName }}
+    networking.gke.io/managed-certificates: lsk
+    networking.gke.io/v1beta1.FrontendConfig: lsk
+spec:
+  rules:
+    - host: {{ .Values.ingress.host }}
+      http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: portal, port: {name: http}}}}]}
+    {{- if .Values.keycloak.enabled }}
+    # The admin console is not published; administrators use kubectl port-forward.
+    - host: {{ .Values.ingress.authHost }}
+      http:
+        paths:
+          - {path: /realms/lsk, pathType: Prefix, backend: {service: {name: keycloak, port: {name: http}}}}
+          - {path: /resources, pathType: Prefix, backend: {service: {name: keycloak, port: {name: http}}}}
+    {{- end }}
+{{- end }}

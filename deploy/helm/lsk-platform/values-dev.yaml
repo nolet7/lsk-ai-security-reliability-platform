@@ -1,0 +1,12 @@
+# Low-cost Google Cloud development: GKE Autopilot with in-cluster data stores and mock providers. Not exposed publicly.
+environment: dev
+synthetic: {enabled: true}
+devInfra: {enabled: true}
+services:
+  security-gateway: {replicas: {min: 1, max: 3}}
+  mcp-gateway: {replicas: {min: 1, max: 2}}
+  approval: {replicas: {min: 1, max: 1}}
+  audit: {replicas: {min: 1, max: 1}}
+  incident-manager: {replicas: {min: 1, max: 1}}
+policyEngine: {replicas: {min: 1, max: 2}}
+portal: {replicas: {min: 1, max: 1}}

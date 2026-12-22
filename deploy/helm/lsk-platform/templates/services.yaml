@@ -1,0 +1,109 @@
+{{- $root := . }}
+{{- $services := deepCopy .Values.services }}
+{{- if .Values.synthetic.enabled }}
+{{- $_ := set $services "synthetic-integrations" (dict "module" "lsk_synthetic" "clientId" "svc-synthetic" "replicas" (dict "min" 1 "max" 1) "resources" (dict "cpu" "100m" "memory" "256Mi" "memoryLimit" "512Mi")) }}
+{{- end }}
+{{- range $name, $service := $services }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  labels: {{- include "lsk.labels" $root | nindent 4 }}
+  {{- with index $root.Values.workloadIdentity.googleServiceAccounts $name }}
+  annotations: {iam.gke.io/gcp-service-account: {{ . }}}
+  {{- end }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lsk.labels" $root | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+    lsk.io/metrics: "true"
+spec:
+  selector: {app.kubernetes.io/name: {{ $name }}}
+  ports: [{name: http, port: 8000, targetPort: http}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "lsk.labels" $root | nindent 4 }}
+    app.kubernetes.io/name: {{ $name }}
+spec:
+  {{- if eq (int $service.replicas.min) (int $service.replicas.max) }}
+  replicas: {{ $service.replicas.min }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  progressDeadlineSeconds: 600
+  strategy: {type: RollingUpdate, rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  selector: {matchLabels: {app.kubernetes.io/name: {{ $name }}}}
+  template:
+    metadata:
+      labels:
+        {{- include "lsk.labels" $root | nindent 8 }}
+        app.kubernetes.io/name: {{ $name }}
+        lsk.io/tier: service
+        {{- if $service.providerEgress }}
+        lsk.io/provider-egress: "true"
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $root.Template.BasePath "/config.yaml") $root | sha256sum }}
+    spec:
+      serviceAccountName: {{ $name }}
+      # Only Vault's Kubernetes auth needs a token in the pod.
+      automountServiceAccountToken: {{ eq $root.Values.secrets.mode "vault" }}
+      terminationGracePeriodSeconds: 45
+      securityContext: {{- include "lsk.podSecurity" $root | nindent 8 }}
+      topologySpreadConstraints: {{- include "lsk.spread" $name | nindent 8 }}
+      containers:
+        - name: service
+          image: {{ include "lsk.image" (list $root $root.Values.images.services) }}
+          imagePullPolicy: {{ $root.Values.images.pullPolicy }}
+          args: [uvicorn, "{{ $service.module }}.main:app", --host, 0.0.0.0, --port, "8000", --no-access-log, --no-server-header, --timeout-graceful-shutdown, "30"]
+          envFrom: [{configMapRef: {name: lsk-config}}]
+          env: [{name: LSK_CLIENT_ID, value: {{ $service.clientId }}}]
+          ports: [{name: http, containerPort: 8000}]
+          securityContext: {{- include "lsk.containerSecurity" $root | nindent 12 }}
+          resources: {{- include "lsk.resources" $service.resources | nindent 12 }}
+          startupProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 3, failureThreshold: 60}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10, timeoutSeconds: 3, failureThreshold: 6}
+          readinessProbe: {httpGet: {path: /readyz, port: http}, periodSeconds: 5, timeoutSeconds: 4, failureThreshold: 2}
+          # Let endpoints drain before the server stops accepting connections.
+          lifecycle: {preStop: {exec: {command: [python, -c, "import time; time.sleep(5)"]}}}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if ne $root.Values.secrets.mode "vault" }}
+            - {name: secrets, mountPath: /var/run/secrets/lsk, readOnly: true}
+            {{- end }}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 256Mi}}
+        {{- if ne $root.Values.secrets.mode "vault" }}
+        {{- include "lsk.secretVolume" (list $root $name) | nindent 8 }}
+        {{- end }}
+{{- if lt (int $service.replicas.min) (int $service.replicas.max) }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: {{ $name }}}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ $name }}}
+  minReplicas: {{ $service.replicas.min }}
+  maxReplicas: {{ $service.replicas.max }}
+  metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 70}}}]
+  behavior: {scaleDown: {stabilizationWindowSeconds: 300}}
+{{- end }}
+{{- if gt (int $service.replicas.min) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: {{ $name }}}
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app.kubernetes.io/name: {{ $name }}}}
+{{- end }}
+{{- end }}
