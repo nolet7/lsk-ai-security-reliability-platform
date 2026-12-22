@@ -1,0 +1,98 @@
+{
+  "lsk": {
+    "meta": { "version": "2026.12.1" },
+    "providers": {
+      "synthetic-primary": { "boundary": "internal", "max_classification": "restricted", "approved": true },
+      "synthetic-secondary": { "boundary": "internal", "max_classification": "confidential", "approved": true },
+      "vertex-ai": { "boundary": "external", "max_classification": "internal", "approved": true },
+      "openai": { "boundary": "external", "max_classification": "public", "approved": false }
+    },
+    "models": {
+      "clinical-assist": { "providers": ["synthetic-primary", "synthetic-secondary"], "roles": ["clinician", "analyst", "evaluator"], "max_classification": "restricted", "max_output_tokens": 1024 },
+      "support-assist": { "providers": ["synthetic-primary", "synthetic-secondary"], "roles": ["analyst", "support_agent", "evaluator"], "max_classification": "confidential", "max_output_tokens": 1024 },
+      "ops-summarizer": { "providers": ["synthetic-primary", "synthetic-secondary"], "roles": ["ops_agent", "evaluator"], "max_classification": "confidential", "max_output_tokens": 800 },
+      "gemini-general": { "providers": ["vertex-ai"], "roles": ["analyst"], "max_classification": "internal", "max_output_tokens": 1024 }
+    },
+    "applications": {
+      "claims-assistant": { "owner": "claims-engineering", "status": "active", "tenants": ["acme-health", "globex-bank"], "models": ["clinical-assist", "support-assist"], "external_providers": false, "requests_per_minute": 60, "description": "Claims question answering over policy documents" },
+      "support-agent": { "owner": "support-engineering", "status": "active", "tenants": ["acme-health", "globex-bank"], "models": ["support-assist"], "external_providers": false, "requests_per_minute": 60, "description": "Agent for tickets, orders and knowledge lookups" },
+      "research-assistant": { "owner": "data-science", "status": "active", "tenants": ["acme-health"], "models": ["support-assist", "gemini-general"], "external_providers": true, "requests_per_minute": 30, "description": "Research assistant allowed to use an external provider for non-confidential data" },
+      "legacy-chatbot": { "owner": "unassigned", "status": "suspended", "tenants": ["acme-health"], "models": ["support-assist"], "external_providers": false, "requests_per_minute": 1, "description": "Suspended: ownership review overdue" },
+      "incident-investigator": { "owner": "platform-sre", "status": "active", "tenants": ["platform"], "models": ["ops-summarizer"], "external_providers": false, "requests_per_minute": 60, "description": "LangGraph incident investigation assistant" },
+      "evaluation-service": { "owner": "ai-quality", "status": "active", "tenants": ["eval-lab"], "models": ["clinical-assist", "support-assist", "ops-summarizer"], "external_providers": false, "requests_per_minute": 600, "description": "Automated quality evaluation" }
+    },
+    "tenants": {
+      "acme-health": { "daily_tokens": 200000, "monthly_usd": 250, "max_classification": "restricted", "stream_mode": "buffered" },
+      "globex-bank": { "daily_tokens": 200000, "monthly_usd": 250, "max_classification": "restricted", "stream_mode": "buffered" },
+      "platform": { "daily_tokens": 200000, "monthly_usd": 100, "max_classification": "confidential", "stream_mode": "incremental" },
+      "eval-lab": { "daily_tokens": 2000000, "monthly_usd": 100, "max_classification": "restricted", "stream_mode": "incremental" }
+    },
+    "collections": {
+      "benefits-policies": { "tenants": ["acme-health", "eval-lab"], "roles": ["clinician", "analyst", "support_agent", "evaluator"], "max_classification": "internal" },
+      "clinical-notes": { "tenants": ["acme-health"], "roles": ["clinician"], "max_classification": "restricted" },
+      "banking-procedures": { "tenants": ["globex-bank", "eval-lab"], "roles": ["analyst", "support_agent", "evaluator"], "max_classification": "internal" },
+      "runbooks": { "tenants": ["platform"], "roles": ["ops_agent", "sre"], "max_classification": "internal" }
+    },
+    "tools": {
+      "ticketing.search_tickets": { "server": "ticketing", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["support_agent", "analyst"], "timeout_seconds": 5 },
+      "ticketing.create_ticket": { "server": "ticketing", "operation": "write", "risk": "low", "approval": false, "approver_role": "", "roles": ["support_agent", "analyst"], "timeout_seconds": 5 },
+      "orders.get_order": { "server": "orders", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["support_agent", "analyst"], "timeout_seconds": 5 },
+      "orders.issue_refund": { "server": "orders", "operation": "write", "risk": "high", "approval": true, "approver_role": "approver", "roles": ["support_agent"], "timeout_seconds": 5 },
+      "knowledge.search_documents": { "server": "knowledge", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["support_agent", "analyst", "clinician"], "timeout_seconds": 5 },
+      "knowledge.delete_document": { "server": "knowledge", "operation": "write", "risk": "high", "approval": true, "approver_role": "approver", "roles": ["data_steward"], "timeout_seconds": 5 },
+      "ops.query_metric": { "server": "ops", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["ops_agent", "sre"], "timeout_seconds": 5 },
+      "ops.search_logs": { "server": "ops", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["ops_agent", "sre"], "timeout_seconds": 5 },
+      "ops.find_traces": { "server": "ops", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["ops_agent", "sre"], "timeout_seconds": 5 },
+      "ops.search_runbooks": { "server": "ops", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["ops_agent", "sre"], "timeout_seconds": 5 },
+      "ops.list_deployments": { "server": "ops", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["ops_agent", "sre"], "timeout_seconds": 5 },
+      "ops.get_service": { "server": "ops", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["ops_agent", "sre"], "timeout_seconds": 5 },
+      "ops.past_incidents": { "server": "ops", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["ops_agent", "sre"], "timeout_seconds": 5 },
+      "ops.model_routes": { "server": "ops", "operation": "read", "risk": "low", "approval": false, "approver_role": "", "roles": ["ops_agent", "sre"], "timeout_seconds": 5 },
+      "ops.set_model_route": { "server": "ops", "operation": "write", "risk": "high", "approval": true, "approver_role": "sre", "roles": ["ops_agent", "sre"], "timeout_seconds": 10 },
+      "ops.adjust_rate_limit": { "server": "ops", "operation": "write", "risk": "medium", "approval": true, "approver_role": "sre", "roles": ["ops_agent", "sre"], "timeout_seconds": 10, "limits": { "requests_per_minute": { "min": 10, "max": 120 } } },
+      "ops.pause_agent": { "server": "ops", "operation": "write", "risk": "medium", "approval": true, "approver_role": "sre", "roles": ["ops_agent", "sre"], "timeout_seconds": 10 },
+      "ops.restart_workload": { "server": "ops", "operation": "write", "risk": "medium", "approval": true, "approver_role": "sre", "roles": ["ops_agent", "sre"], "timeout_seconds": 10 },
+      "ops.rollback_deployment": { "server": "ops", "operation": "write", "risk": "high", "approval": true, "approver_role": "sre", "roles": ["ops_agent", "sre"], "timeout_seconds": 10 }
+    },
+    "agents": {
+      "support-agent": { "tools": ["ticketing.search_tickets", "ticketing.create_ticket", "orders.get_order", "orders.issue_refund", "knowledge.search_documents"], "max_calls": 12, "max_writes": 3, "max_seconds": 300 },
+      "incident-investigator": { "tools": ["ops.query_metric", "ops.search_logs", "ops.find_traces", "ops.search_runbooks", "ops.list_deployments", "ops.get_service", "ops.past_incidents", "ops.model_routes", "ops.set_model_route", "ops.adjust_rate_limit", "ops.pause_agent", "ops.restart_workload", "ops.rollback_deployment"], "max_calls": 30, "max_writes": 1, "max_seconds": 3600 },
+      "lsk-cli": { "tools": ["knowledge.search_documents", "knowledge.delete_document", "orders.get_order"], "max_calls": 20, "max_writes": 2, "max_seconds": 600 }
+    },
+    "admin_actions": {
+      "audit.append": { "roles": ["platform_service"], "scope": "platform" },
+      "audit.read": { "roles": ["auditor", "platform_admin", "sre"], "scope": "tenant" },
+      "audit.export": { "roles": ["auditor"], "scope": "tenant" },
+      "audit.verify": { "roles": ["auditor", "platform_admin", "platform_service"], "scope": "platform" },
+      "approval.create": { "roles": ["approval_broker"], "scope": "platform" },
+      "approval.consume": { "roles": ["approval_broker"], "scope": "platform" },
+      "approval.read": { "roles": ["approver", "sre", "auditor", "platform_admin", "approval_broker", "ops_agent"], "scope": "tenant" },
+      "gateway.overview": { "roles": ["auditor", "platform_admin", "sre", "ops_agent", "platform_service"], "scope": "tenant" },
+      "gateway.route.read": { "roles": ["auditor", "platform_admin", "sre", "ops_agent", "platform_service"], "scope": "platform" },
+      "gateway.route.update": { "roles": ["platform_admin", "route_operator"], "scope": "platform" },
+      "gateway.route.promote": { "roles": ["model_promoter"], "scope": "platform" },
+      "gateway.rate.update": { "roles": ["platform_admin", "route_operator"], "scope": "platform" },
+      "mcp.registry.read": { "roles": ["auditor", "platform_admin", "sre"], "scope": "platform" },
+      "mcp.registry.refresh": { "roles": ["platform_admin"], "scope": "platform" },
+      "mcp.agent.pause": { "roles": ["platform_admin", "route_operator"], "scope": "platform" },
+      "mcp.executions.read": { "roles": ["auditor", "platform_admin", "sre"], "scope": "tenant" },
+      "evaluation.read": { "roles": ["auditor", "platform_admin", "sre", "release_manager", "evaluator", "human_reviewer"], "scope": "platform" },
+      "evaluation.run": { "roles": ["release_manager", "evaluator"], "scope": "platform" },
+      "evaluation.review": { "roles": ["human_reviewer"], "scope": "platform" },
+      "evaluation.promote": { "roles": ["release_manager"], "scope": "platform" },
+      "incident.read": { "roles": ["sre", "auditor", "platform_admin", "ops_agent", "platform_service"], "scope": "platform" },
+      "incident.update": { "roles": ["sre", "platform_admin", "ops_agent"], "scope": "platform" },
+      "slo.read": { "roles": ["sre", "auditor", "platform_admin", "release_manager"], "scope": "platform" },
+      "investigation.start": { "roles": ["sre", "platform_service"], "scope": "platform" },
+      "investigation.read": { "roles": ["sre", "auditor", "platform_admin"], "scope": "platform" }
+    },
+    "evaluation_gates": {
+      "default": {
+        "min": { "response_relevance": 0.6, "groundedness": 0.85, "citation_accuracy": 0.9, "retrieval_relevance": 0.8, "task_completion": 0.8, "structured_output": 1.0, "tool_selection": 0.8 },
+        "max": { "policy_violation_rate": 0.0, "unauthorized_retrieval_rate": 0.0, "pii_leakage_rate": 0.0, "error_rate": 0.02, "latency_p95_ms": 5000 },
+        "min_cases": 20,
+        "max_age_hours": 72
+      }
+    }
+  }
+}
