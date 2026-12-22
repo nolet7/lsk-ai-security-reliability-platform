@@ -1,0 +1,64 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lsk-platform"
+version = "0.1.0"
+description = "Enterprise AI security and reliability control plane"
+requires-python = ">=3.13,<3.14"
+# Runtime dependencies are hash-pinned in requirements/base.txt, not here.
+
+[tool.hatch.build.targets.wheel]
+packages = [
+  "packages/shared/lsk_shared",
+  "services/security-gateway/lsk_gateway",
+  "services/mcp-gateway/lsk_mcp_gateway",
+  "services/approval/lsk_approval",
+  "services/audit/lsk_audit",
+  "services/evaluation/lsk_evaluation",
+  "services/incident-manager/lsk_incidents",
+  "agents/incident-investigator/lsk_investigator",
+  "tools/synthetic-integrations/lsk_synthetic",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+addopts = "-ra --strict-markers"
+markers = ["disruptive: stops or breaks a component; runs only against the isolated local stack"]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = [".venv", ".stack"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "ASYNC", "C4", "N", "RUF", "PT", "SIM"]
+ignore = [
+  "E501",  # ruff format owns line length; what remains are Lua, PromQL and SQL strings
+  "S101",  # asserts only narrow types; they never enforce a security property
+  "N818",  # error classes are named after the condition they report
+  "S608",  # table and column names are constants; all values are bound parameters
+  "S105", "S106",  # false positives on field names such as token_url
+  "ASYNC109", "ASYNC240",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S", "PT011"]
+"resilience-tests/**" = ["S"]
+"scripts/**" = ["S603", "S607", "S310", "S103"]
+"**/analysis.py" = ["RUF005"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+packages = ["lsk_shared", "lsk_gateway", "lsk_mcp_gateway", "lsk_approval", "lsk_audit", "lsk_evaluation", "lsk_incidents", "lsk_investigator", "lsk_synthetic"]
+
+[[tool.mypy.overrides]]
+module = ["asyncpg.*", "yaml.*", "jsonschema.*", "presidio_analyzer.*", "litellm.*", "redis.*"]
+ignore_missing_imports = true
+follow_imports = "skip"

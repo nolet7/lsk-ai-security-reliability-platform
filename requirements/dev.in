@@ -1,0 +1,9 @@
+-c base.txt
+pytest
+pytest-asyncio
+pytest-cov
+respx
+ruff
+mypy
+semgrep
+pip-audit
