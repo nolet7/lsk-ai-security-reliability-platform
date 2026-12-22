@@ -42,7 +42,7 @@ jobs:
           docker tag quay.io/keycloak/keycloak:26.8.3 "$REGISTRY/keycloak:26.8.3-$TAG"
           python3 -m pip install --quiet pyyaml==6.0.3 && python3 scripts/check_exceptions.py
       - name: Scan before publishing
-        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with: {image-ref: "${{ vars.GCP_REGISTRY }}/lsk-services:${{ github.ref_name }}", severity: "HIGH,CRITICAL", ignore-unfixed: "true", exit-code: "1", trivyignores: .trivyignore}
       - id: digests
         name: Push, sign and verify
@@ -60,7 +60,7 @@ jobs:
           publish portal "lsk-portal:$TAG"
           publish keycloak "keycloak:26.8.3-$TAG"
       - name: SBOM
-        uses: anchore/sbom-action@cbc38865ddc58538a945a03d89c790e960422bf2 # v0.24.4
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with: {image: "${{ vars.GCP_REGISTRY }}/lsk-services:${{ github.ref_name }}", output-file: sbom.spdx.json, upload-artifact: "true"}
       - name: Attest the SBOM
         env: {DIGEST: "${{ steps.digests.outputs.services }}"}
