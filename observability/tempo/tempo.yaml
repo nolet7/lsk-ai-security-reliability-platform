@@ -1,0 +1,8 @@
+# Single-binary Tempo for local use.
+server: {http_listen_address: "${LISTEN}", http_listen_port: 3200, grpc_listen_port: 9097, log_level: warn}
+distributor:
+  receivers: {otlp: {protocols: {http: {endpoint: "${LISTEN}:4328"}}}}
+storage:
+  trace: {backend: local, wal: {path: "${DATA_DIR}/wal"}, local: {path: "${DATA_DIR}/blocks"}}
+compactor: {compaction: {block_retention: 48h}}
+usage_report: {reporting_enabled: false}

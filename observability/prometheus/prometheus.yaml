@@ -1,0 +1,24 @@
+# Local profile (native and Compose). ${...} is filled in by scripts/stack.py or the Compose entrypoint.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+rule_files: [alerts.yaml, slo-rules.yaml]
+alerting:
+  alertmanagers:
+    - static_configs: [{targets: ["${ALERTMANAGER}"]}]
+scrape_configs:
+  - job_name: lsk
+    static_configs:
+      - {targets: ["${SECURITY_GATEWAY}"], labels: {service: security-gateway}}
+      - {targets: ["${MCP_GATEWAY}"], labels: {service: mcp-gateway}}
+      - {targets: ["${APPROVAL}"], labels: {service: approval}}
+      - {targets: ["${AUDIT}"], labels: {service: audit}}
+      - {targets: ["${EVALUATION}"], labels: {service: evaluation}}
+      - {targets: ["${INCIDENT_MANAGER}"], labels: {service: incident-manager}}
+      - {targets: ["${INCIDENT_INVESTIGATOR}"], labels: {service: incident-investigator}}
+    metric_relabel_configs:
+      # The application's own "service" label describes the subject and must win over the target label.
+      - {source_labels: [exported_service], regex: (.+), target_label: service}
+      - {regex: exported_service, action: labeldrop}
+  - job_name: opa
+    static_configs: [{targets: ["${OPA}"]}]

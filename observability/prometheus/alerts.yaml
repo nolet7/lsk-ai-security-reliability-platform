@@ -1,0 +1,62 @@
+groups:
+  - name: lsk-components
+    rules:
+      - alert: ComponentDown
+        expr: up{job="lsk"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "{{ $labels.service }} is not reachable by Prometheus", runbook: runbook-platform-component-down}
+      - alert: ModelProviderFailing
+        # At least a few attempts are required so that one failed request does not page anybody.
+        expr: |
+          sum by (provider) (rate(lsk_provider_attempts_total{outcome=~"error|timeout"}[1m]))
+            / sum by (provider) (rate(lsk_provider_attempts_total{outcome=~"success|error|timeout"}[1m])) > 0.25
+          and sum by (provider) (increase(lsk_provider_attempts_total{outcome=~"error|timeout"}[1m])) >= 2
+        for: 10s
+        labels: {severity: critical, service: security-gateway}
+        annotations: {summary: "Model provider {{ $labels.provider }} is failing", runbook: runbook-model-provider-outage}
+      - alert: ModelRouteCircuitOpen
+        # The gauge keeps its last value, so a route that no longer receives traffic (for example because it was
+        # disabled) must not keep alerting. Short-circuited attempts count as traffic.
+        expr: |
+          max by (provider, route) (lsk_circuit_open) == 1
+          and sum by (provider, route) (increase(lsk_provider_attempts_total[1m])) > 0
+        for: 10s
+        labels: {severity: critical, service: security-gateway}
+        annotations: {summary: "Circuit open on model route {{ $labels.route }}", runbook: runbook-model-provider-outage}
+      - alert: PolicyEngineUnavailable
+        expr: sum(increase(lsk_policy_decisions_total{decision="error"}[1m])) > 0
+        for: 15s
+        labels: {severity: critical, service: policy-engine}
+        annotations: {summary: "Policy decisions are failing; protected requests are being refused", runbook: runbook-policy-engine-outage}
+      - alert: RetrievalFailing
+        expr: sum(increase(lsk_retrieval_total{outcome="error"}[1m])) > 2
+        for: 15s
+        labels: {severity: critical, service: retrieval}
+        annotations: {summary: "Document retrieval is failing", runbook: runbook-retrieval-degradation}
+      - alert: ToolFailing
+        expr: sum by (tool) (increase(lsk_tool_calls_total{outcome="dependency_unavailable"}[5m])) > 2
+        for: 30s
+        labels: {severity: warning, service: mcp-gateway}
+        annotations: {summary: "Tool {{ $labels.tool }} is not responding", runbook: runbook-agent-tool-failure}
+      - alert: AuditDeliveryFailing
+        expr: sum(increase(lsk_audit_delivery_total{outcome!="delivered"}[1m])) > 0
+        for: 15s
+        labels: {severity: critical, service: audit}
+        annotations: {summary: "Audit events are not being delivered directly", runbook: runbook-audit-outage}
+      - alert: EvaluationRegression
+        expr: min by (model) (lsk_eval_gate_passed) == 0
+        for: 0s
+        labels: {severity: warning, service: evaluation}
+        annotations: {summary: "Promoted model {{ $labels.model }} fails its evaluation gate", runbook: runbook-evaluation-regression}
+  - name: lsk-security
+    rules:
+      - alert: SecurityEventSpike
+        expr: sum by (type) (increase(lsk_security_events_total{severity=~"high|critical"}[5m])) > 20
+        for: 1m
+        labels: {severity: warning, service: ai-security}
+        annotations: {summary: "Unusual number of {{ $labels.type }} events", runbook: runbook-security-event-spike}
+      - alert: TenantIsolationViolation
+        expr: sum(increase(lsk_security_events_total{type="tenant_isolation_violation"}[5m])) > 0
+        labels: {severity: critical, service: ai-security}
+        annotations: {summary: "A retrieval result crossed a tenant boundary and was blocked", runbook: runbook-security-event-spike}

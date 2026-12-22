@@ -1,0 +1,10 @@
+# Optional overlay: also send traces to Langfuse, which accepts OTLP over HTTP.
+# LANGFUSE_AUTH is base64("<public key>:<secret key>"). Prompts and answers are not in spans, only metadata.
+#   otelcol --config collector.yaml --config collector-langfuse.yaml
+exporters:
+  otlphttp/langfuse:
+    endpoint: "${env:LANGFUSE_HOST}/api/public/otel"
+    headers: {Authorization: "Basic ${env:LANGFUSE_AUTH}"}
+service:
+  pipelines:
+    traces: {receivers: [otlp], processors: [memory_limiter, attributes/scrub, batch], exporters: [otlphttp/tempo, otlphttp/langfuse]}

@@ -1,0 +1,19 @@
+global: {resolve_timeout: 1m}
+route:
+  receiver: incident-manager
+  group_by: [service, alertname]
+  group_wait: 5s
+  group_interval: 10s
+  repeat_interval: 1h
+inhibit_rules:
+  # An open circuit is a consequence of the failing provider on the same service.
+  - source_matchers: [alertname = ModelProviderFailing]
+    target_matchers: [alertname = ModelRouteCircuitOpen]
+    equal: [provider]
+receivers:
+  - name: incident-manager
+    webhook_configs:
+      - url: "${INCIDENT_URL}/v1/alerts"
+        send_resolved: true
+        http_config:
+          authorization: {type: Bearer, credentials_file: "${ALERT_TOKEN_FILE}"}

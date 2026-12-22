@@ -1,0 +1,22 @@
+# Receives OTLP from every service. Traces go to Tempo, logs to Loki.
+receivers:
+  otlp:
+    protocols:
+      http: {endpoint: "${env:OTEL_LISTEN}"}
+processors:
+  memory_limiter: {check_interval: 1s, limit_mib: 256}
+  batch: {timeout: 2s}
+  # Second line of defence: these must never appear, whatever an instrumentation library adds.
+  attributes/scrub:
+    actions:
+      - {key: http.request.header.authorization, action: delete}
+      - {key: db.statement.parameters, action: delete}
+      - {key: url.query, action: delete}
+exporters:
+  otlphttp/tempo: {endpoint: "${env:TEMPO_OTLP}", tls: {insecure: true}}
+  otlphttp/loki: {endpoint: "${env:LOKI_OTLP}", tls: {insecure: true}}
+service:
+  telemetry: {metrics: {level: none}}
+  pipelines:
+    traces: {receivers: [otlp], processors: [memory_limiter, attributes/scrub, batch], exporters: [otlphttp/tempo]}
+    logs: {receivers: [otlp], processors: [memory_limiter, attributes/scrub, batch], exporters: [otlphttp/loki]}

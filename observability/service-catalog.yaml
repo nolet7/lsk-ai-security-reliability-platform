@@ -1,0 +1,11 @@
+# Ownership and dependency catalog, used by incident routing and by the investigation agent.
+services:
+  security-gateway: {owner: platform-sre, tier: 1, depends_on: [policy-engine, postgres, redis, model-providers], runbook: runbook-model-provider-outage}
+  mcp-gateway: {owner: platform-sre, tier: 1, depends_on: [policy-engine, approval, postgres, redis], runbook: runbook-agent-tool-failure}
+  policy-engine: {owner: security-engineering, tier: 1, depends_on: [], runbook: runbook-policy-engine-outage}
+  retrieval: {owner: data-platform, tier: 1, depends_on: [postgres], runbook: runbook-retrieval-degradation}
+  audit: {owner: security-engineering, tier: 1, depends_on: [postgres], runbook: runbook-audit-outage}
+  approval: {owner: security-engineering, tier: 1, depends_on: [postgres, audit], runbook: runbook-agent-tool-failure}
+  evaluation: {owner: ai-quality, tier: 2, depends_on: [security-gateway], runbook: runbook-evaluation-regression}
+  incident-manager: {owner: platform-sre, tier: 2, depends_on: [postgres], runbook: runbook-platform-component-down}
+  ai-security: {owner: security-engineering, tier: 1, depends_on: [security-gateway, mcp-gateway, approval], runbook: runbook-security-event-spike}

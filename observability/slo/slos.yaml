@@ -1,0 +1,66 @@
+# Engineering targets, not achieved results. Edit, then run `make slo-rules`.
+window_days: 30
+slos:
+  - name: gateway-availability
+    description: Share of chat requests the gateway answers without a 5xx. 4xx (denied, invalid, limited) counts as available.
+    service: security-gateway
+    objective: 0.999
+    bad: 'sum(rate(lsk_http_requests_total{service="security-gateway",route="/v1/chat/completions",status=~"5.."}[$window]))'
+    total: 'sum(rate(lsk_http_requests_total{service="security-gateway",route="/v1/chat/completions"}[$window]))'
+    runbook: runbook-model-provider-outage
+  - name: inference-success
+    description: Share of admitted inference requests that complete, including streams that fail after headers were sent.
+    service: security-gateway
+    objective: 0.99
+    bad: 'sum(rate(lsk_inference_requests_total{outcome=~"provider_error|dependency_error"}[$window]))'
+    total: 'sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[$window]))'
+    runbook: runbook-model-provider-outage
+  - name: inference-latency
+    description: Share of successful inference requests completed within 3 seconds.
+    service: security-gateway
+    objective: 0.95
+    bad: 'sum(rate(lsk_inference_seconds_count[$window])) - sum(rate(lsk_inference_seconds_bucket{le="3.0"}[$window]))'
+    total: 'sum(rate(lsk_inference_seconds_count[$window]))'
+    runbook: runbook-latency
+  - name: time-to-first-token
+    description: Share of successful requests whose first checked token is released within 1 second.
+    service: security-gateway
+    objective: 0.95
+    bad: 'sum(rate(lsk_time_to_first_token_seconds_count[$window])) - sum(rate(lsk_time_to_first_token_seconds_bucket{le="1.0"}[$window]))'
+    total: 'sum(rate(lsk_time_to_first_token_seconds_count[$window]))'
+    runbook: runbook-latency
+  - name: retrieval-success
+    description: Share of retrieval operations that return without error. An empty result is a success.
+    service: retrieval
+    objective: 0.995
+    bad: 'sum(rate(lsk_retrieval_total{outcome="error"}[$window]))'
+    total: 'sum(rate(lsk_retrieval_total[$window]))'
+    runbook: runbook-retrieval-degradation
+  - name: retrieval-latency
+    description: Share of retrievals within 500 ms (the p95 target for the local benchmark dataset).
+    service: retrieval
+    objective: 0.95
+    bad: 'sum(rate(lsk_retrieval_seconds_count[$window])) - sum(rate(lsk_retrieval_seconds_bucket{le="0.5"}[$window]))'
+    total: 'sum(rate(lsk_retrieval_seconds_count[$window]))'
+    runbook: runbook-retrieval-degradation
+  - name: agent-execution
+    description: Share of agent workflow runs that finish, including those that end in a correct escalation or rejection.
+    service: mcp-gateway
+    objective: 0.99
+    bad: 'sum(rate(lsk_agent_runs_total{outcome="failed"}[$window]))'
+    total: 'sum(rate(lsk_agent_runs_total[$window]))'
+    runbook: runbook-agent-tool-failure
+  - name: tool-reliability
+    description: Share of authorized tool calls the tool completes. Denied and invalid calls are excluded.
+    service: mcp-gateway
+    objective: 0.99
+    bad: 'sum(rate(lsk_tool_calls_total{outcome=~"dependency_unavailable|tool_error"}[$window]))'
+    total: 'sum(rate(lsk_tool_calls_total{outcome=~"ok|dependency_unavailable|tool_error"}[$window]))'
+    runbook: runbook-agent-tool-failure
+  - name: evaluation-quality
+    description: Share of time every promoted model's latest postdeployment evaluation passed its gate.
+    service: evaluation
+    objective: 0.95
+    bad: '1 - avg_over_time(min(lsk_eval_gate_passed)[$window:1m])'
+    total: 'count(count(lsk_eval_gate_passed))'
+    runbook: runbook-evaluation-regression
