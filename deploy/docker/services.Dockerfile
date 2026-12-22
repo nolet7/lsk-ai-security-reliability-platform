@@ -1,5 +1,5 @@
 # One image for all Python services; the command selects which one runs (ADR-002).
-FROM ghcr.io/astral-sh/uv:0.8.22 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
 
 FROM python:3.13-slim-trixie AS build
 COPY --from=uv /uv /usr/local/bin/uv
