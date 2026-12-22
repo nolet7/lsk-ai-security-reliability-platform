@@ -17,7 +17,9 @@ COPY tools tools
 RUN uv pip install --no-cache --no-deps .
 
 FROM python:3.13-slim-trixie
+# pip is not needed at run time, and its vendored libraries lag behind the ones we pin.
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && python -m pip uninstall --yes --root-user-action=ignore pip \
     && groupadd --gid 10001 lsk && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin lsk
 COPY --from=build /opt/venv /opt/venv
 WORKDIR /app

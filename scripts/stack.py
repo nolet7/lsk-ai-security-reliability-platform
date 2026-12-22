@@ -32,7 +32,7 @@ from generate_realm import env_name
 ROOT = Path(__file__).resolve().parent.parent
 STACK = ROOT / ".stack"
 BIN, LOGS, PIDS, CONF, DATA = (STACK / name for name in ("bin", "logs", "pids", "conf", "data"))
-PG_BIN = Path(os.environ.get("LSK_PG_BIN", "/usr/lib/postgresql/16/bin"))
+PG_BIN = Path("/usr/lib/postgresql/16/bin")  # Debian and Ubuntu packages
 HOST = "127.0.0.1"
 PORTS = {
     "postgres": 5433, "redis": 6380, "opa": 8181, "keycloak": 8180, "prometheus": 9090, "alertmanager": 9093,

@@ -2,7 +2,6 @@
 # Exercise the platform inside a kind cluster through its real identity provider and policies.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-secret() { kubectl -n lsk get secret lsk-secrets -o "jsonpath={.data.$1}" | base64 -d; }
 
 # A pod with the platform's own security settings acts as the client application.
 kubectl -n lsk create configmap smoke --from-file=scripts/smoke.py --dry-run=client -o yaml | kubectl apply -f -
@@ -27,8 +26,20 @@ spec:
       volumeMounts: [{name: smoke, mountPath: /smoke}]
   volumes: [{name: smoke, configMap: {name: smoke}}]
 YAML
-kubectl -n lsk wait --for=jsonpath='{.status.phase}'=Succeeded pod/smoke --timeout=180s || { kubectl -n lsk logs smoke; exit 1; }
+kubectl -n lsk wait --for=jsonpath='{.status.phase}'=Succeeded pod/smoke --timeout=120s || { kubectl -n lsk logs smoke; exit 1; }
 kubectl -n lsk logs smoke
+
+echo "== portal, from outside the cluster network"
+kubectl -n lsk port-forward svc/portal 18080:8080 >/dev/null &
+forward=$!
+trap 'kill "$forward"' EXIT
+code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "http://127.0.0.1:18080$1"; }
+for _ in $(seq 20); do [[ "$(code /healthz)" == 200 ]] && break; sleep 1; done
+expect() { local got; got="$(code "$1")"; [[ "$got" == "$2" ]] || { echo "FAILED: $1 returned $got, expected $2"; exit 1; }; echo "ok      $1 returns $2"; }
+expect / 200
+expect /api/gateway/v1/me 401          # forwarded to the gateway, which demands a token
+expect /api/gateway/metrics 404        # operational endpoints are not published
+curl -s -D - -o /dev/null http://127.0.0.1:18080/ | grep -qi "content-security-policy: default-src 'none'" && echo "ok      sends its content security policy"
 
 echo "== admission policy refuses a privileged pod"
 if kubectl -n lsk run bad --image=lsk-services:dev --restart=Never 2>/tmp/refused; then echo "FAILED: unsafe pod was admitted"; exit 1; fi

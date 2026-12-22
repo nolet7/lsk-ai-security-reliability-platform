@@ -1,4 +1,4 @@
-"""In-cluster smoke test: identity, policy, retrieval, isolation and the portal proxy."""
+"""In-cluster smoke test: identity, policy, retrieval and isolation, run as a service-tier pod."""
 
 from __future__ import annotations
 
@@ -18,13 +18,13 @@ def token(**grant: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-def ask(headers: dict[str, str], collection: str, base: str = "http://security-gateway:8000") -> httpx.Response:
+def ask(headers: dict[str, str], collection: str) -> httpx.Response:
     body: dict[str, Any] = {
         "model": "support-assist",
         "messages": [{"role": "user", "content": "What is the specialist visit copay?"}],
         "lsk": {"retrieval": {"collections": [collection]}},
     }
-    return client.post(f"{base}/v1/chat/completions", json=body, headers=headers)
+    return client.post("http://security-gateway:8000/v1/chat/completions", json=body, headers=headers)
 
 
 def check(condition: bool, what: str) -> None:
@@ -38,16 +38,15 @@ answer = ask(alice, "benefits-policies")
 check(answer.status_code == 200 and "50 dollars" in answer.text, "authorized question is answered with a source")
 check(ask(alice, "banking-procedures").status_code == 403, "another tenant's collection is refused")
 check(ask({}, "benefits-policies").status_code == 401, "anonymous request is refused")
-through_portal = ask(alice, "benefits-policies", "http://portal:8080/api/gateway")
-check(through_portal.status_code == 200, "the portal proxy forwards the API")
-check(client.get("http://portal:8080/api/gateway/metrics").status_code == 404, "the portal does not expose metrics")
-check(
-    "default-src 'none'" in client.get("http://portal:8080/").headers["content-security-policy"],
-    "the portal sends its CSP",
-)
 try:
     httpx.get("https://example.com", timeout=5, trust_env=False)
     reachable = True
 except httpx.HTTPError:
     reachable = False
 check(not reachable, "a normal service cannot reach the internet")
+try:
+    client.get("http://portal:8080/healthz", timeout=5)
+    reachable = True
+except httpx.HTTPError:
+    reachable = False
+check(not reachable, "a service cannot reach the portal, which it never needs")
