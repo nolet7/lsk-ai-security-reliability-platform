@@ -1,0 +1,22 @@
+# Upstream connection details only. *Whether* a provider may be used is decided
+# by security/policies/data.json, so editing this file cannot widen access.
+# "synthetic: true" providers return deterministic mock output and are labelled as such in every response.
+providers:
+  synthetic-primary:
+    litellm_prefix: openai
+    api_base: "${LSK_SYNTHETIC_URL}/providers/synthetic-primary/v1"
+    synthetic: true
+  synthetic-secondary:
+    litellm_prefix: openai
+    api_base: "${LSK_SYNTHETIC_URL}/providers/synthetic-secondary/v1"
+    synthetic: true
+  vertex-ai:
+    # Authenticates with GKE Workload Identity; no key exists to leak.
+    litellm_prefix: vertex_ai
+    vertex_project: "${LSK_VERTEX_PROJECT}"
+    vertex_location: "${LSK_VERTEX_LOCATION}"
+    synthetic: false
+  openai:
+    litellm_prefix: openai
+    api_key_secret: openai_api_key
+    synthetic: false
