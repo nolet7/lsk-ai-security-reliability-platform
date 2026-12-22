@@ -20,7 +20,7 @@ Status values: **done** means every criterion was checked by running it. **Partl
 | 6. Incidents | Alert becomes one incident; duplicates and groups handled; escalation and transitions tested | done | Jira, Slack and PagerDuty were tested against stubbed HTTP only |
 | 7. Investigation and remediation | Read-only until a human approves; exactly one approved action; effect verified independently | done | |
 | 8. Dashboard and evidence | Role-aware pages tested in a browser; audit chain detects tampering; signed export | done | |
-| 9. Infrastructure and automation | Images build and pass scans; chart installs on Kubernetes; Terraform validates | see [CI](https://github.com/nolet7/lsk-ai-security-reliability-platform/actions) | Nothing was deployed to Google Cloud: no credentials were available and spending needs approval |
+| 9. Infrastructure and automation | Images build and pass scans; chart installs on Kubernetes; Terraform validates | partly verified ([CI](https://github.com/nolet7/lsk-ai-security-reliability-platform/actions)) | Nothing was deployed to Google Cloud: no credentials were available and spending needs approval |
 | 10. Failure tests and documentation | Every experiment in section 15 executed with measurements; documents generated from evidence where they state numbers | done | |
 
 ## Implementation checklist against the brief

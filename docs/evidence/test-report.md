@@ -18,7 +18,7 @@ Runs of 21 and 22 December 2026 (UTC), on the final component versions. Two envi
 | Failure experiments | `make test-resilience` | 14 passed | yes | yes |
 | Chart tests | helm-unittest | 12 passed | yes | yes |
 | Terraform format and validate, kubeconform, upstream charts | CI only | passed | no | yes |
-| Image builds, vulnerability scans, SBOM | CI only | see the latest run | no | yes |
+| Image builds, vulnerability scans, SBOM | CI only | passed, no fixable high or critical findings | no | yes |
 | Install on Kubernetes (kind) and smoke test | CI only | passed | no | yes |
 | Code, dependency and secret scans | `make security` | no findings | yes | yes |
 

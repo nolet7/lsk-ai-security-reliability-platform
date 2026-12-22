@@ -295,9 +295,7 @@ def test_waiting_investigation_survives_a_restart(lab: Lab) -> None:
             "POST", "incidents", "/v1/alerts", token, json={"version": "4", "alerts": [alert]}
         ).raise_for_status()
 
-        [incident] = lab.p.call(
-            "GET", "incidents", "/v1/incidents?status=active&service=security-gateway", sam
-        ).json()
+        [incident] = lab.p.call("GET", "incidents", "/v1/incidents?status=active&service=security-gateway", sam).json()
 
         def run(status: str) -> object:
             """This incident's run in the given state; other incidents may be under investigation too."""
