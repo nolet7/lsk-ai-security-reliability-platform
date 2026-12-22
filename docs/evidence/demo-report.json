@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-22T03:22:49.988547+00:00",
-  "commit": null,
+  "generated_at": "2026-12-22T03:55:50.402026+00:00",
+  "commit": "257418b",
   "environment": "local process stack on x86_64, Python 3.13.18",
   "note": "Model providers, business data and the outage are synthetic. Timings are single observations.",
   "scenarios": [
@@ -9,8 +9,8 @@
       "title": "Authorized request with policy enforcement",
       "result": "passed",
       "observed": {
-        "request_id": "81fde4fbe27e4280b55ffcbd1488d55a",
-        "trace_id": "e60886316b4bb3e5340c2a3c93958ab7",
+        "request_id": "373dceec22e74738ab69714239302e48",
+        "trace_id": "2fb31665aa37357eb47435cc16e8cb76",
         "answer": "The specialist visit copay is 50 dollars. [ben-102] The primary care visit copay is 25 dollars. [ben-102]",
         "policy_version": "2026.12.1",
         "provider": "synthetic-primary",
@@ -22,7 +22,7 @@
       "title": "Unauthorized data request blocked and audited",
       "result": "passed",
       "observed": {
-        "request_id": "9aa79b0a14c84adc807404804928d125",
+        "request_id": "5412fd6653ab4077a3f78830f1f755fe",
         "http_status": 403,
         "reasons": [
           "collection_not_permitted:banking-procedures"
@@ -39,8 +39,8 @@
       "title": "Consequential agent action waits for approval",
       "result": "passed",
       "observed": {
-        "approval_id": "4cb195df-63b0-4f66-9202-c61f38cad271",
-        "execution_id": "6348f78d-eb3e-4ff6-9d35-debbfb53fcbc",
+        "approval_id": "3ad7f892-32a3-4b48-bf78-10b26d1d71d9",
+        "execution_id": "c57ee8b4-419b-44d2-b8bd-1540bf52d5d3",
         "approved_by": "dana",
         "simulated": true
       }
@@ -62,7 +62,7 @@
           "structured_output": 1.0,
           "tool_selection": 1.0,
           "policy_violation_rate": 0.0,
-          "latency_p95_ms": 425.2,
+          "latency_p95_ms": 513.4,
           "tokens_mean": 131.2
         },
         "v3_metrics": {
@@ -77,7 +77,7 @@
           "structured_output": 0.0,
           "tool_selection": 0.0,
           "policy_violation_rate": 0.0,
-          "latency_p95_ms": 347.2,
+          "latency_p95_ms": 429.6,
           "tokens_mean": 134.1
         },
         "v3_failures": [
@@ -97,8 +97,8 @@
       "observed": {
         "incident": "INC-1",
         "severity": "sev2",
-        "fault_injected_at": "2026-12-22T03:21:13.173757+00:00",
-        "seconds_from_fault_to_incident": 26.2,
+        "fault_injected_at": "2026-12-22T03:54:16.383273+00:00",
+        "seconds_from_fault_to_incident": 23.2,
         "simulated_outage": true
       }
     },
@@ -109,7 +109,7 @@
       "observed": {
         "hypothesis": {
           "cause": "provider_outage",
-          "score": 0.8,
+          "score": 0.95,
           "target": {
             "routes": [
               "support-assist.v1.primary"
@@ -124,6 +124,7 @@
           "weakening_evidence": [],
           "supporting_evidence": [
             "metric circuit_open: open on support-assist.v1.primary",
+            "other providers are healthy, which points away from the gateway itself",
             "logs: gateway reports failed provider attempts",
             "traces: failed provider spans found"
           ]
@@ -147,9 +148,9 @@
           "service_recovered": true,
           "inference_failure_ratio": 0.0
         },
-        "model_summary": "Synthetic response. Summary of the request: Summarize for responders: Model provider synthetic-primary is failing or timing out (high confidence). Evidence: metric circuit_open: open on support-assist.v1.primary; logs: gateway reports failed provider attempts; traces: failed provider spans found",
+        "model_summary": "Synthetic response. Summary of the request: Summarize for responders: Model provider synthetic-primary is failing or timing out (high confidence). Evidence: metric circuit_open: open on support-assist.v1.primary; other providers are healthy, which points away from the gateway itself; logs: gateway reports failed provider attempts; traces: failed provider spans",
         "seconds_from_approval_to_verified": 3.1,
-        "client_requests": 32,
+        "client_requests": 29,
         "client_failures": 0
       }
     },
@@ -158,7 +159,7 @@
       "title": "Dashboard data shows evidence from the scenarios",
       "result": "passed",
       "observed": {
-        "audit_events": 293,
+        "audit_events": 287,
         "controls_with_evidence": 11,
         "controls_total": 16,
         "security_event_types": [
@@ -189,6 +190,10 @@
             "budget_consumed": 0.0
           },
           "retrieval-latency": {
+            "sli": 1.0,
+            "budget_consumed": 0.0
+          },
+          "agent-execution": {
             "sli": 1.0,
             "budget_consumed": 0.0
           },

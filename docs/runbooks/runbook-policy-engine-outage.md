@@ -4,7 +4,7 @@ Applies to PolicyEngineUnavailable. Every protected request is refused with HTTP
 
 Do not bypass the policy engine. There is no switch for it.
 
-Check OPA pods, their bundle status at /health?bundles, and recent policy releases. A bundle with an invalid signature is rejected at startup.
+Check OPA pods, their bundle status at /health?bundles, and recent policy releases. Policies are tested while the image is built, so a bundle that does not compile never reaches the cluster.
 
 Mitigate: roll back to the previous policy image digest through GitOps, or restart OPA pods.
 
