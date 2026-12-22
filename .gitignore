@@ -20,3 +20,4 @@ dist/
 *.tfplan
 *.sbom.json
 .DS_Store
+.trivyignore

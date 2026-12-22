@@ -1,0 +1,20 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: lsk-production, namespace: argocd, finalizers: [resources-finalizer.argocd.argoproj.io]}
+spec:
+  project: lsk
+  source:
+    repoURL: https://github.com/nolet7/lsk-ai-security-reliability-platform.git
+    targetRevision: main
+    path: deploy/helm/lsk-platform
+    helm:
+      releaseName: lsk
+      # images-production.yaml holds only image digests and is written by the release workflow's pull request.
+      valueFiles: [values-production.yaml, images-production.yaml]
+  destination: {server: https://kubernetes.default.svc, namespace: lsk}
+  syncPolicy:
+    # No automated sync: a release manager starts production syncs.
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+    retry: {limit: 3, backoff: {duration: 30s, factor: 2, maxDuration: 5m}}
+  ignoreDifferences:
+    - {group: apps, kind: Deployment, jsonPointers: [/spec/replicas]}   # owned by the autoscaler

@@ -1,0 +1,119 @@
+# Observability on the cluster. Loki and Tempo run as single binaries, which suits one small cluster;
+# larger installations should move their storage to Cloud Storage (docs/operations/production-readiness.md).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: kube-prometheus-stack, namespace: argocd}
+spec:
+  project: lsk
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 77.13.0
+    helm:
+      valuesObject:
+        # GKE Autopilot manages these components and forbids node access.
+        nodeExporter: {enabled: false}
+        kubeControllerManager: {enabled: false}
+        kubeScheduler: {enabled: false}
+        kubeEtcd: {enabled: false}
+        kubeProxy: {enabled: false}
+        coreDns: {enabled: false}
+        kubeDns: {enabled: false}
+        kubelet: {enabled: false}
+        prometheusOperator: {kubeletService: {enabled: false}}
+        prometheus:
+          prometheusSpec:
+            retention: 30d
+            resources: {requests: {cpu: 500m, memory: 2Gi}, limits: {memory: 3Gi}}
+            storageSpec: {volumeClaimTemplate: {spec: {accessModes: [ReadWriteOnce], resources: {requests: {storage: 50Gi}}}}}
+        alertmanager:
+          alertmanagerSpec: {secrets: [lsk-alert-webhook]}
+          config:
+            route:
+              receiver: incident-manager
+              group_by: [service, alertname]
+              group_wait: 10s
+              group_interval: 30s
+              repeat_interval: 1h
+              routes: [{receiver: "null", matchers: ['alertname=~"Watchdog|InfoInhibitor"']}]
+            receivers:
+              - name: "null"
+              - name: incident-manager
+                webhook_configs:
+                  - url: http://incident-manager.lsk:8000/v1/alerts
+                    http_config: {authorization: {type: Bearer, credentials_file: /etc/alertmanager/secrets/lsk-alert-webhook/token}}
+        grafana: {sidecar: {dashboards: {enabled: true, label: grafana_dashboard}}}
+  destination: {server: https://kubernetes.default.svc, namespace: monitoring}
+  syncPolicy: {syncOptions: [CreateNamespace=true, ServerSideApply=true]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: loki, namespace: argocd}
+spec:
+  project: lsk
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: loki
+    targetRevision: 6.42.0
+    helm:
+      valuesObject:
+        deploymentMode: SingleBinary
+        loki:
+          auth_enabled: false
+          commonConfig: {replication_factor: 1}
+          storage: {type: filesystem}
+          schemaConfig: {configs: [{from: "2025-01-01", store: tsdb, object_store: filesystem, schema: v13, index: {prefix: index_, period: 24h}}]}
+          limits_config: {retention_period: 720h}
+        singleBinary: {replicas: 1, persistence: {size: 50Gi}}
+        read: {replicas: 0}
+        write: {replicas: 0}
+        backend: {replicas: 0}
+        chunksCache: {enabled: false}
+        resultsCache: {enabled: false}
+        lokiCanary: {enabled: false}
+        test: {enabled: false}
+        gateway: {enabled: false}
+  destination: {server: https://kubernetes.default.svc, namespace: monitoring}
+  syncPolicy: {syncOptions: [CreateNamespace=true, ServerSideApply=true]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: tempo, namespace: argocd}
+spec:
+  project: lsk
+  source:
+    repoURL: https://grafana.github.io/helm-charts
+    chart: tempo
+    targetRevision: 1.23.3
+    helm: {valuesObject: {tempo: {retention: 168h, reportingEnabled: false}, persistence: {enabled: true, size: 20Gi}}}
+  destination: {server: https://kubernetes.default.svc, namespace: monitoring}
+  syncPolicy: {syncOptions: [CreateNamespace=true, ServerSideApply=true]}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata: {name: otel-collector, namespace: argocd}
+spec:
+  project: lsk
+  source:
+    repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+    chart: opentelemetry-collector
+    targetRevision: 0.134.1
+    helm:
+      valuesObject:
+        fullnameOverride: otel-collector
+        mode: deployment
+        replicaCount: 2
+        image: {repository: otel/opentelemetry-collector-contrib}
+        resources: {requests: {cpu: 100m, memory: 256Mi}, limits: {memory: 512Mi}}
+        config:
+          processors:
+            attributes/scrub: {actions: [{key: http.request.header.authorization, action: delete}, {key: db.statement.parameters, action: delete}, {key: url.query, action: delete}]}
+          exporters:
+            otlphttp/tempo: {endpoint: "http://tempo.monitoring:4318", tls: {insecure: true}}
+            otlphttp/loki: {endpoint: "http://loki.monitoring:3100/otlp", tls: {insecure: true}}
+          service:
+            pipelines:
+              traces: {receivers: [otlp], processors: [memory_limiter, attributes/scrub, batch], exporters: [otlphttp/tempo]}
+              logs: {receivers: [otlp], processors: [memory_limiter, attributes/scrub, batch], exporters: [otlphttp/loki]}
+  destination: {server: https://kubernetes.default.svc, namespace: monitoring}
+  syncPolicy: {syncOptions: [CreateNamespace=true, ServerSideApply=true]}
