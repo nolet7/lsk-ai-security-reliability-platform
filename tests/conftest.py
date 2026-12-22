@@ -17,7 +17,7 @@ from lsk_client import Platform
 @pytest.fixture(scope="session")
 def platform() -> Iterator[Platform]:
     client = Platform()
-    client.until(lambda: client.http.get(f"{client.url('gateway')}/readyz").status_code == 200, 60, "gateway readiness")
+    client.until(lambda: client.ready("gateway"), 60, "gateway readiness")
     yield client
     for provider in ("synthetic-primary", "synthetic-secondary"):
         client.fault(provider, "none")

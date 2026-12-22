@@ -60,3 +60,22 @@ EVAL_GATE = Gauge("lsk_eval_gate_passed", "1 when the latest evaluation passed i
 
 INCIDENTS = Counter("lsk_incidents_total", "Incidents created", ["service", "severity"])
 INCIDENTS_OPEN = Gauge("lsk_incidents_open", "Incidents not yet resolved", ["severity"])
+
+INFERENCE_OUTCOMES = (
+    "success",
+    "provider_error",
+    "dependency_error",
+    "invalid_output",
+    "blocked",
+    "limited",
+)
+
+
+def start_at_zero(metric: Counter, *label_sets: tuple[str, ...]) -> None:
+    """Create series before their first event.
+
+    Prometheus ``rate()`` needs two samples, so a series born at 1 hides its first
+    event. For rare failures that is the difference between an alert and silence.
+    """
+    for labels in label_sets:
+        metric.labels(*labels)

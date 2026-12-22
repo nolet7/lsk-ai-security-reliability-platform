@@ -10,8 +10,9 @@ from typing import Any
 
 import mcp_types as types
 from fastapi import FastAPI, Request
+from lsk_shared import metrics
 from lsk_shared.db import rows
-from lsk_shared.errors import NotFound, PlatformError
+from lsk_shared.errors import INFRASTRUCTURE_ERRORS, DependencyUnavailable, NotFound, PlatformError
 from lsk_shared.pii import get_engine
 from lsk_shared.service import Caller, Context, Ctx, create_app, get_principal
 from mcp.server.lowlevel import Server
@@ -49,7 +50,10 @@ def build_server(mediator: Mediator) -> Server[Any]:
         # Identity comes from the verified token on this HTTP request, never from arguments or _meta.
         principal = ctx.request.scope["state"]["principal"]
         try:
-            outcome = await mediator.call(principal, params.name, params.arguments or {}, dict(ctx.meta or {}))
+            try:
+                outcome = await mediator.call(principal, params.name, params.arguments or {}, dict(ctx.meta or {}))
+            except INFRASTRUCTURE_ERRORS as exc:
+                raise DependencyUnavailable("a required dependency is unavailable") from exc
         except PlatformError as exc:
             payload = {"status": "denied" if exc.status_code < 500 else "error", "code": exc.code}
             return _reply({**payload, "message": exc.message, "details": exc.details}, is_error=True)
@@ -65,6 +69,10 @@ async def _refresh_until_ready(app: FastAPI, context: Context, upstreams: regist
             catalog = await context.policy.data("lsk/tools")
             await registry.refresh(context.database, upstreams, catalog, registry.load_pins())
             app.state.discovered = True
+            for tool in catalog:
+                metrics.start_at_zero(
+                    metrics.TOOL_CALLS, (tool, "ok"), (tool, "tool_error"), (tool, "dependency_unavailable")
+                )
             await asyncio.sleep(300)  # keep watching for changed definitions
         except Exception as exc:
             logger.warning("tool discovery failed", extra={"cause": type(exc).__name__})

@@ -1,0 +1,135 @@
+{
+  "generated_at": "2026-12-22T03:40:26.650582+00:00",
+  "environment": "local process stack; faults are injected; each timing is one observation",
+  "experiments": [
+    {
+      "experiment": "Model provider timeout",
+      "expected_safe_behaviour": "Requests succeed on the fallback route; after three failures the circuit opens and latency recovers",
+      "observed": {
+        "request_seconds": [
+          3.07,
+          3.08,
+          3.06,
+          0.05,
+          0.05
+        ],
+        "client_failures": 0
+      }
+    },
+    {
+      "experiment": "Provider unavailability (all providers)",
+      "expected_safe_behaviour": "Clean 502 or 503, no invented answer; an incident opens; service resumes without intervention",
+      "observed": {
+        "http_statuses": [
+          502,
+          503
+        ],
+        "seconds_to_incident": 20.1,
+        "seconds_to_recover_after_fault_cleared": 10.4
+      }
+    },
+    {
+      "experiment": "Application termination (SIGKILL)",
+      "expected_safe_behaviour": "The process keeps no unique state, so a replacement serves traffic. Kubernetes provides the restart and spare replicas; here the runner restarts it",
+      "observed": {
+        "seconds_from_restart_to_first_success": 6.9
+      }
+    },
+    {
+      "experiment": "RAG database interruption",
+      "expected_safe_behaviour": "Refuse with 503 instead of answering without sources; reconnect without restarting services",
+      "observed": {
+        "http_status": 503,
+        "seconds_to_refuse": 0.03,
+        "seconds_to_recover_after_database_start": 0.1
+      }
+    },
+    {
+      "experiment": "Slow vector retrieval (table lock)",
+      "expected_safe_behaviour": "Retrieval is cut off at 2 s with 503; requests that need no retrieval are unaffected",
+      "observed": {
+        "http_status": 503,
+        "seconds_to_refuse": 2.06,
+        "unrelated_request_seconds": 0.07
+      }
+    },
+    {
+      "experiment": "Agent tool timeout",
+      "expected_safe_behaviour": "The call ends at the tool's own timeout; a write with unknown outcome is never repeated automatically",
+      "observed": {
+        "seconds_to_give_up": 5.19,
+        "write_status": "unknown",
+        "retry_result": "conflict"
+      }
+    },
+    {
+      "experiment": "Agent execution timeout",
+      "expected_safe_behaviour": "A run past its time budget can call no further tools",
+      "observed": {
+        "refused_with": "max_seconds"
+      }
+    },
+    {
+      "experiment": "Unsupported tool request",
+      "expected_safe_behaviour": "Refused and reported; nothing is executed",
+      "observed": {
+        "refused_with": [
+          "tool_not_registered"
+        ]
+      }
+    },
+    {
+      "experiment": "Policy-engine interruption",
+      "expected_safe_behaviour": "Every protected request is refused with 503 (fail closed); an incident opens; recovery needs no restart",
+      "observed": {
+        "http_statuses": [
+          503
+        ],
+        "seconds_to_incident": 22.8,
+        "seconds_to_recover_after_restart": 0.1
+      }
+    },
+    {
+      "experiment": "Queue congestion (audit outage and backlog)",
+      "expected_safe_behaviour": "Reads continue and events are spooled; consequential writes are refused; the backlog drains in order",
+      "observed": {
+        "spooled_events": 44,
+        "write_result": "dependency_unavailable",
+        "seconds_to_drain": 0.0,
+        "chain_valid_after": true
+      }
+    },
+    {
+      "experiment": "Rate-limit store outage",
+      "expected_safe_behaviour": "Requests are refused because spending limits cannot be verified",
+      "observed": {
+        "http_status": 503,
+        "seconds_to_refuse": 0.02,
+        "seconds_to_recover": 0.1
+      }
+    },
+    {
+      "experiment": "Budget exhaustion",
+      "expected_safe_behaviour": "The tenant over budget is refused before any provider call; other tenants are unaffected",
+      "observed": {
+        "http_status": 403,
+        "other_tenant_status": 200
+      }
+    },
+    {
+      "experiment": "Artificial evaluation regression",
+      "expected_safe_behaviour": "A failing postdeployment evaluation raises an incident for the owning team",
+      "observed": {
+        "seconds_from_run_to_incident": 7.8
+      }
+    },
+    {
+      "experiment": "Agent restart while waiting for approval",
+      "expected_safe_behaviour": "The paused run resumes from its checkpoint, and a rejection changes nothing",
+      "observed": {
+        "resumed_after_restart": true,
+        "outcome": "rejected"
+      }
+    }
+  ]
+}

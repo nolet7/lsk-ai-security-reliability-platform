@@ -7,3 +7,4 @@ ruff
 mypy
 semgrep
 pip-audit
+playwright

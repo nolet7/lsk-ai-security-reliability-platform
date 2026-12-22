@@ -7,6 +7,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
+from lsk_shared import metrics
 from lsk_shared.db import rows
 from lsk_shared.errors import NotFound
 from lsk_shared.pii import get_engine
@@ -20,10 +21,37 @@ from .pipeline import Pipeline
 from .routing import Router
 
 
+async def _initialise_metrics(context: Context) -> None:
+    catalog = await context.policy.data("lsk/applications")
+    metrics.start_at_zero(
+        metrics.INFERENCE,
+        *(
+            (application, model, outcome)
+            for application, details in catalog.items()
+            for model in details["models"]
+            for outcome in metrics.INFERENCE_OUTCOMES
+        ),
+    )
+    metrics.start_at_zero(
+        metrics.PROVIDER_ATTEMPTS,
+        *(
+            (route["provider"], route["route_id"], outcome)
+            for route in await context.database.fetch("SELECT provider, route_id FROM gateway.model_routes")
+            for outcome in ("success", "error", "timeout", "short_circuited")
+        ),
+    )
+    metrics.start_at_zero(metrics.RETRIEVAL, ("success",), ("empty",), ("error",))
+    chat = "/v1/chat/completions"
+    metrics.start_at_zero(
+        metrics.HTTP_REQUESTS, *(("security-gateway", chat, "POST", code) for code in ("200", "500", "502", "503"))
+    )
+
+
 async def lifespan(app: FastAPI, context: Context) -> AsyncIterator[None]:
     engine = get_engine(context.settings.pii_engine)
     engine.analyze("warm up the language model for Jane Example")
     app.state.router_ = Router(context.settings, context.database)
+    await _initialise_metrics(context)
     app.state.limiter = Limiter(context.cache, context.database)
     app.state.pipeline = Pipeline(
         context, app.state.router_, app.state.limiter, DocumentStore(context.database), engine
@@ -79,7 +107,7 @@ async def usage(
         "SELECT application, tenant, model, count(*) AS requests,"
         " count(*) FILTER (WHERE outcome = 'success') AS succeeded,"
         " count(*) FILTER (WHERE outcome IN ('denied', 'blocked')) AS denied,"
-        " count(*) FILTER (WHERE outcome IN ('provider_error', 'dependency_error')) AS failed,"
+        " count(*) FILTER (WHERE outcome IN ('provider_error', 'dependency_error', 'invalid_output')) AS failed,"
         " sum(input_tokens) AS input_tokens, sum(output_tokens) AS output_tokens,"
         " sum(cost_usd)::float8 AS estimated_cost_usd, bool_or(synthetic) AS includes_synthetic,"
         " percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms) FILTER (WHERE outcome = 'success') AS p95_ms"

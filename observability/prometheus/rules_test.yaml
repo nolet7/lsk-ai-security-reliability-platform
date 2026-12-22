@@ -1,0 +1,49 @@
+# promtool test rules: proves alert behaviour on synthetic series, without waiting days.
+rule_files: [alerts.yaml, slo-rules.yaml]
+evaluation_interval: 1m
+tests:
+  - name: fast burn pages, and a healthy service does not
+    interval: 1m
+    input_series:
+      # 5% errors against a 0.1% budget is a 50x burn.
+      - {series: 'lsk_http_requests_total{service="security-gateway",route="/v1/chat/completions",status="200"}', values: "0+95x120"}
+      - {series: 'lsk_http_requests_total{service="security-gateway",route="/v1/chat/completions",status="503"}', values: "0+5x120"}
+      - {series: 'lsk_retrieval_total{outcome="success"}', values: "0+100x120"}
+      - {series: 'lsk_retrieval_total{outcome="error"}', values: "0x120"}
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: SloBurnRateHigh
+        exp_alerts:
+          - exp_labels: {severity: critical, service: security-gateway, slo: gateway-availability, window: 1h}
+            exp_annotations: {summary: gateway-availability is burning its error budget at 14.4x over 1h, runbook: runbook-model-provider-outage}
+          - exp_labels: {severity: critical, service: security-gateway, slo: gateway-availability, window: 6h}
+            exp_annotations: {summary: gateway-availability is burning its error budget at 6.0x over 6h, runbook: runbook-model-provider-outage}
+          - exp_labels: {severity: warning, service: security-gateway, slo: gateway-availability, window: 3d}
+            exp_annotations: {summary: gateway-availability is burning its error budget at 1.0x over 3d, runbook: runbook-model-provider-outage}
+    promql_expr_test:
+      - {expr: 'lsk:slo_error_ratio:1h{slo="retrieval-success"}', eval_time: 90m, exp_samples: [{labels: 'lsk:slo_error_ratio:1h{slo="retrieval-success"}', value: 0}]}
+  - name: the fast alert stops soon after recovery because of its short window
+    interval: 1m
+    input_series:
+      - {series: 'lsk_http_requests_total{service="security-gateway",route="/v1/chat/completions",status="200"}', values: "0+95x200"}
+      - {series: 'lsk_http_requests_total{service="security-gateway",route="/v1/chat/completions",status="503"}', values: "0+5x60 300x140"}
+    promql_expr_test:
+      - {expr: 'ALERTS{alertname="SloBurnRateHigh",window="1h",alertstate="firing"}', eval_time: 75m, exp_samples: []}
+  - name: no traffic is unknown, not perfect
+    interval: 1m
+    input_series:
+      - {series: 'lsk_http_requests_total{service="security-gateway",route="/v1/chat/completions",status="200"}', values: "5x100"}
+    promql_expr_test:
+      - {expr: 'lsk:slo_error_ratio:1h{slo="gateway-availability"}', eval_time: 90m, exp_samples: []}
+  - name: an idle route with an open circuit does not keep alerting
+    interval: 15s
+    input_series:
+      - {series: 'lsk_circuit_open{provider="p",route="r"}', values: "1x60"}
+      - {series: 'lsk_provider_attempts_total{provider="p",route="r",outcome="short_circuited"}', values: "0+1x20 20x40"}
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ModelRouteCircuitOpen
+        exp_alerts:
+          - exp_labels: {severity: critical, service: security-gateway, provider: p, route: r}
+            exp_annotations: {summary: Circuit open on model route r, runbook: runbook-model-provider-outage}
+      - {eval_time: 10m, alertname: ModelRouteCircuitOpen, exp_alerts: []}

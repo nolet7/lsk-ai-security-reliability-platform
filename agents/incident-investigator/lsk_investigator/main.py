@@ -34,6 +34,8 @@ _REPORT = ("summary", "hypotheses", "runbooks", "recommendation", "approval", "d
 class Service:
     def __init__(self, context: Context, workflow: Any) -> None:
         self._ctx, self._workflow = context, workflow
+        outcomes = ("completed", "escalated", "rejected", "failed")
+        metrics.start_at_zero(metrics.AGENT_RUNS, *((AGENT, outcome) for outcome in outcomes))
         self._tasks: set[asyncio.Task[None]] = set()
 
     def spawn(self, investigation_id: str, payload: Any) -> None:
@@ -136,7 +138,12 @@ async def lifespan(app: FastAPI, context: Context) -> AsyncIterator[None]:
     dsn = context.settings.database_url.get_secret_value()
     options = {"autocommit": True, "row_factory": dict_row, "options": "-c search_path=investigator"}
     pool: AsyncConnectionPool[AsyncConnection[dict[str, Any]]] = AsyncConnectionPool(
-        dsn, min_size=1, max_size=5, kwargs=options, open=False
+        dsn,
+        min_size=1,
+        max_size=5,
+        kwargs=options,
+        open=False,
+        check=AsyncConnectionPool.check_connection,  # discard connections that died with a database restart
     )
     async with pool:
         saver = AsyncPostgresSaver(pool)

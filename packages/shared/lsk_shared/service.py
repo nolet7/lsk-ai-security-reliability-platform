@@ -22,7 +22,7 @@ from . import db, metrics, telemetry
 from .audit import ANONYMOUS, AuditClient
 from .auth import Principal, ServiceTokenProvider, TokenVerifier
 from .config import Settings, get_settings
-from .errors import PayloadTooLarge, PlatformError, Unauthenticated
+from .errors import INFRASTRUCTURE_ERRORS, DependencyUnavailable, PayloadTooLarge, PlatformError, Unauthenticated
 from .policy import PolicyClient
 
 logger = logging.getLogger(__name__)
@@ -245,6 +245,15 @@ def create_app(
         error = PlatformError("request validation failed", details={"problems": problems})
         error.status_code, error.code = 422, "invalid_request"
         return _error_response(error, telemetry.request_id_var.get())
+
+    async def _infrastructure_error(_: Request, exc: Exception) -> JSONResponse:
+        logger.warning("infrastructure dependency failed", extra={"cause": type(exc).__name__})
+        return _error_response(
+            DependencyUnavailable("a required dependency is unavailable"), telemetry.request_id_var.get()
+        )
+
+    for kind in INFRASTRUCTURE_ERRORS:
+        app.add_exception_handler(kind, _infrastructure_error)
 
     @app.exception_handler(Exception)
     async def _unexpected(_: Request, exc: Exception) -> JSONResponse:

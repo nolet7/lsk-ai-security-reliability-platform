@@ -70,6 +70,9 @@ class AuditClient:
         self, service: str, audit_url: str, client: httpx.AsyncClient, tokens: ServiceTokenProvider, spool: Redis | None
     ) -> None:
         self._service = service
+        metrics.start_at_zero(
+            metrics.AUDIT_DELIVERY, *((service, outcome) for outcome in ("delivered", "refused", "spooled", "logged"))
+        )
         self._url = f"{audit_url.rstrip('/')}/v1/events"
         self._client = client
         self._tokens = tokens

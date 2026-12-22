@@ -95,6 +95,12 @@ class Platform:
         body = {"mode": mode, "delay_seconds": delay_seconds}
         self.call("PUT", "synthetic", f"/admin/faults/{provider}", headers, json=body).raise_for_status()
 
+    def ready(self, service: str) -> bool:
+        try:
+            return self.http.get(f"{self.url(service)}/readyz").status_code == 200
+        except httpx.TransportError:
+            return False
+
     @staticmethod
     def until(check: Callable[[], Any], seconds: float, what: str, every: float = 1.0) -> Any:
         """Poll until ``check`` returns something truthy; fail loudly otherwise."""

@@ -112,7 +112,13 @@ class Router:
         return bool(self._providers[provider]["synthetic"])
 
     def circuit_open(self, route_id: str) -> bool:
-        return route_id in self._breakers and self._breakers[route_id].is_open
+        """Open now. After the cool-down the next request is a probe, so an idle route is not reported as open."""
+        breaker = self._breakers.get(route_id)
+        return bool(
+            breaker
+            and breaker.opened_at is not None
+            and time.monotonic() - breaker.opened_at < breaker.cooldown_seconds
+        )
 
     def breaker(self, route: Route) -> Breaker:
         return self._breakers.setdefault(route.route_id, Breaker())

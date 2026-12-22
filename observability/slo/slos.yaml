@@ -9,11 +9,11 @@ slos:
     total: 'sum(rate(lsk_http_requests_total{service="security-gateway",route="/v1/chat/completions"}[$window]))'
     runbook: runbook-model-provider-outage
   - name: inference-success
-    description: Share of admitted inference requests that complete, including streams that fail after headers were sent.
+    description: Share of admitted inference requests that complete with valid output. Evaluation traffic is excluded.
     service: security-gateway
     objective: 0.99
-    bad: 'sum(rate(lsk_inference_requests_total{outcome=~"provider_error|dependency_error"}[$window]))'
-    total: 'sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[$window]))'
+    bad: 'sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"provider_error|dependency_error|invalid_output"}[$window]))'
+    total: 'sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[$window]))'
     runbook: runbook-model-provider-outage
   - name: inference-latency
     description: Share of successful inference requests completed within 3 seconds.

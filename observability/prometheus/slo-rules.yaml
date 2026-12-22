@@ -29,28 +29,28 @@ groups:
     labels:
       slo: gateway-availability
   - record: lsk:slo_error_ratio:5m
-    expr: ((sum(rate(lsk_inference_requests_total{outcome=~"provider_error|dependency_error"}[5m]))) or (0 * (sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[5m])))))
-      / ((sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[5m]))) > 0)
+    expr: ((sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"provider_error|dependency_error|invalid_output"}[5m]))) or (0 * (sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[5m])))))
+      / ((sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[5m]))) > 0)
     labels:
       slo: inference-success
   - record: lsk:slo_error_ratio:30m
-    expr: ((sum(rate(lsk_inference_requests_total{outcome=~"provider_error|dependency_error"}[30m]))) or (0 * (sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[30m])))))
-      / ((sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[30m]))) > 0)
+    expr: ((sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"provider_error|dependency_error|invalid_output"}[30m]))) or (0 * (sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[30m])))))
+      / ((sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[30m]))) > 0)
     labels:
       slo: inference-success
   - record: lsk:slo_error_ratio:1h
-    expr: ((sum(rate(lsk_inference_requests_total{outcome=~"provider_error|dependency_error"}[1h]))) or (0 * (sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[1h])))))
-      / ((sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[1h]))) > 0)
+    expr: ((sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"provider_error|dependency_error|invalid_output"}[1h]))) or (0 * (sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[1h])))))
+      / ((sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[1h]))) > 0)
     labels:
       slo: inference-success
   - record: lsk:slo_error_ratio:6h
-    expr: ((sum(rate(lsk_inference_requests_total{outcome=~"provider_error|dependency_error"}[6h]))) or (0 * (sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[6h])))))
-      / ((sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[6h]))) > 0)
+    expr: ((sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"provider_error|dependency_error|invalid_output"}[6h]))) or (0 * (sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[6h])))))
+      / ((sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[6h]))) > 0)
     labels:
       slo: inference-success
   - record: lsk:slo_error_ratio:3d
-    expr: ((sum(rate(lsk_inference_requests_total{outcome=~"provider_error|dependency_error"}[3d]))) or (0 * (sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[3d])))))
-      / ((sum(rate(lsk_inference_requests_total{outcome=~"success|provider_error|dependency_error"}[3d]))) > 0)
+    expr: ((sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"provider_error|dependency_error|invalid_output"}[3d]))) or (0 * (sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[3d])))))
+      / ((sum(rate(lsk_inference_requests_total{application!="evaluation-service",outcome=~"success|provider_error|dependency_error|invalid_output"}[3d]))) > 0)
     labels:
       slo: inference-success
   - record: lsk:slo_error_ratio:5m

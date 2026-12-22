@@ -70,7 +70,7 @@ class Runner:
                 "unauthorized_retrieval_rate": float(foreign),
             }
             return {**sample, "scores": scores, "answer": f"[refused with HTTP {response.status_code}]"}
-        if response.status_code == 502 and case.kind == "structured":
+        if response.status_code == 422 and case.kind == "structured":
             # The gateway withheld output that broke the schema. That is a quality failure of the model.
             scores = {"structured_output": 0.0, "task_completion": 0.0, "error_rate": 0.0}
             return {**sample, "scores": scores, "answer": "[withheld: schema mismatch]"}

@@ -13,12 +13,13 @@ import jsonschema
 from lsk_shared import metrics
 from lsk_shared.auth import Principal
 from lsk_shared.errors import (
+    INFRASTRUCTURE_ERRORS,
     ContentBlocked,
     DependencyUnavailable,
     Forbidden,
+    InvalidModelOutput,
     LimitExceeded,
     PlatformError,
-    ProviderFailure,
     Unprocessable,
 )
 from lsk_shared.guardrails import detect_injection, neutralise_output
@@ -76,7 +77,10 @@ class Pipeline:
     # ------------------------------------------------------------ admission
     async def admit(self, request: ChatRequest, principal: Principal, watch: Stopwatch) -> Admission:
         try:
-            return await self._admit(request, principal, watch)
+            try:
+                return await self._admit(request, principal, watch)
+            except INFRASTRUCTURE_ERRORS as exc:
+                raise DependencyUnavailable("a required dependency is unavailable") from exc
         except PlatformError as exc:
             outcome = {
                 Forbidden: "denied",
@@ -276,16 +280,17 @@ class Pipeline:
         try:
             jsonschema.validate(json.loads(text), schema)
         except (ValueError, jsonschema.ValidationError) as exc:
-            raise ProviderFailure("the model returned output that does not match the requested schema") from exc
+            raise InvalidModelOutput("the model returned output that does not match the requested schema") from exc
 
     async def complete(self, admission: Admission) -> dict[str, Any]:
         request, principal = admission.request, admission.principal
         try:
             result = await self._router.complete(admission.routes, self._upstream(admission))
             self._validate_structure(request, result.text)
-        except PlatformError:
+        except PlatformError as exc:
+            outcome = "invalid_output" if isinstance(exc, InvalidModelOutput) else "provider_error"
             await self._limiter.settle(principal.tenant, admission.reserved, 0, 0)
-            await self._record(request, principal, "provider_error", admission.watch, admission)
+            await self._record(request, principal, outcome, admission.watch, admission)
             raise
         actions: set[str] = set()
         text = self._clean_text(result.text, actions)

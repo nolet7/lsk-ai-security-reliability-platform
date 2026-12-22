@@ -31,6 +31,8 @@ class Decision:
 
 class PolicyClient:
     def __init__(self, base_url: str, client: httpx.AsyncClient, timeout: float = 2.0) -> None:
+        names = ("model", "document", "tool", "approval", "admin", "promotion")
+        metrics.start_at_zero(metrics.POLICY_DECISIONS, *((name, "error") for name in names))
         self._base_url = base_url.rstrip("/")
         self._client = client
         self._timeout = timeout
